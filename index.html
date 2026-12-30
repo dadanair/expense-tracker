@@ -299,12 +299,31 @@
       </div>
     </section>
 
-    <!-- Recent Entries + Export -->
+       <!-- Recent Entries + Export -->
     <section>
       <div class="toolbar">
         <h2 style="font-size: 0.95rem; color: var(--muted);">Recent Entries</h2>
-        <button class="secondary" onclick="exportToCSV()">Export Excel / CSV</button>
+        <button class="secondary" onclick="toggleExportPanel()">Export CSV ▾</button>
       </div>
+
+      <div id="exportPanel" class="card hidden" style="margin-bottom:10px;">
+        <div class="row-2">
+          <div>
+            <label for="exportFrom">From</label>
+            <input type="date" id="exportFrom" style="margin-bottom:8px;" />
+          </div>
+          <div>
+            <label for="exportTo">To</label>
+            <input type="date" id="exportTo" style="margin-bottom:8px;" />
+          </div>
+        </div>
+        <div class="row-2">
+          <button type="button" class="primary" onclick="exportToCSV('range')">Export Range</button>
+          <button type="button" class="secondary" onclick="exportToCSV('all')">Export All Time</button>
+        </div>
+        <div class="status" id="exportStatus"></div>
+      </div>
+
       <div id="txList"></div>
     </section>
   </div>
@@ -796,19 +815,57 @@
       }
     }
 
-    // --- Local Decrypted CSV Export ---
-    function exportToCSV() {
+        // --- Local Decrypted CSV Export (Range + All Time) ---
+    function toggleExportPanel() {
+      const panel = document.getElementById('exportPanel');
+      panel.classList.toggle('hidden');
+      document.getElementById('exportStatus').textContent = '';
+
+      // Pre-fill current month range the first time it's opened
+      if (!panel.classList.contains('hidden') && !document.getElementById('exportTo').value) {
+        const d = new Date();
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        document.getElementById('exportFrom').value = `${yyyy}-${mm}-01`;
+        document.getElementById('exportTo').value = `${yyyy}-${mm}-${dd}`;
+      }
+    }
+
+    function exportToCSV(mode = 'all') {
+      const statusEl = document.getElementById('exportStatus');
+      statusEl.textContent = '';
+
+      let list = decryptedEntries;
+      let suffix = '';
+
+      if (mode === 'range') {
+        const from = document.getElementById('exportFrom').value;
+        const to = document.getElementById('exportTo').value;
+        if (from && to && from > to) {
+          return (statusEl.textContent = '"From" date cannot be after "To" date.');
+        }
+        list = decryptedEntries.filter(e => (!from || e.date >= from) && (!to || e.date <= to));
+        suffix = `${from || 'start'}_to_${to || 'end'}`;
+      } else {
+        const d = new Date();
+        const todayLocal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        suffix = `all_${todayLocal}`;
+      }
+
+      if (!list.length) {
+        return (statusEl.textContent = 'No entries found for that selection.');
+      }
+
       const headers = ['Date', 'Debit', 'Credit', 'Category', 'Payment Mode', 'Notes', 'Type', 'Source', 'Ref'];
-      const rows = decryptedEntries.map(e =>
+      const rows = list.map(e =>
         [e.date, e.debit, e.credit, e.category, e.mode, `"${(e.notes || '').replace(/"/g, '""')}"`, e.type, e.source, e.ref].join(',')
       );
-      const d = new Date();
-      const todayLocal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const blob = new Blob([headers.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${currentUser.toLowerCase()}_expenses_${todayLocal}.csv`;
+      a.download = `${currentUser.toLowerCase()}_expenses_${suffix}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     }
