@@ -71,7 +71,7 @@
     }
     .tab-btn.active { background: var(--navy); color: #0F172A; border-color: var(--navy); }
 
-    .status { font-size: 0.8rem; color: var(--red); text-align: center; min-height: 1.1em; margin-top: 6px; }
+    .status { font-size: 0.8rem; color: var(--muted); text-align: center; min-height: 1.1em; margin-top: 6px; }
 
     .tx-item {
       background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
@@ -204,7 +204,7 @@
         <div>
           <label for="account" id="accountLabel">Bank / Account</label>
           <select id="account" onchange="toggleCustomAccount()"></select>
-          <input type="text" id="customAccount" placeholder="Enter bank / institution..." class="hidden" style="margin-top:-4px;" />
+          <input type="text" id="customAccount" placeholder="e.g., HDFC, ICICI, Zerodha..." class="hidden" style="margin-top:-4px;" />
         </div>
       </div>
 
@@ -467,7 +467,7 @@
     // ================================
 
     const TOKEN_STORAGE_KEY = 'expense_tracker_api_token';
-    const DEFAULT_BANKS = ['HDFC', 'ICICI', 'SBI', 'Axis', 'Cash / Wallet'];
+    const DEFAULT_BANKS = ['Cash / Wallet'];
     const INV_OPTIONS = ['Mutual Funds', 'Stocks'];
     const NEEDS_CATS = ['Groceries', 'Bills & Utilities', 'Commute & Fuel', 'Family & Kids'];
     const NON_OPERATING_TYPES = [
@@ -484,6 +484,13 @@
     const enc = new TextEncoder();
     const dec = new TextDecoder();
 
+    function setStatus(id, msg, type = 'muted') {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.color = type === 'green' ? 'var(--green)' : (type === 'red' ? 'var(--red)' : 'var(--muted)');
+      el.textContent = msg;
+    }
+
     function getLocalToday() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -493,7 +500,7 @@
       document.getElementById('date').value = getLocalToday();
     }
 
-    // Dynamically collect default banks + any custom bank/institution logged in Quick Entry
+    // Dynamically collect Cash / Wallet + any bank/institution logged by this user
     function getKnownBanks() {
       const set = new Set(DEFAULT_BANKS);
       for (const e of decryptedEntries) {
@@ -510,18 +517,16 @@
     function populateBankDropdowns() {
       const banks = getKnownBanks();
 
-      // 1. Quick Entry Account dropdown
       const accSel = document.getElementById('account');
       const prevAcc = accSel.value;
       accSel.innerHTML =
         banks.map(b => `<option value="${b}">${b}</option>`).join('') +
         INV_OPTIONS.map(i => `<option value="${i}" class="inv-opt hidden">${i}</option>`).join('') +
-        `<option value="Other">Other Bank / Institution...</option>`;
+        `<option value="Other">+ Add New Bank / Institution...</option>`;
       if (prevAcc && [...banks, ...INV_OPTIONS, 'Other'].includes(prevAcc)) {
         accSel.value = prevAcc;
       }
 
-      // 2. Import CSV Tag Statement Bank dropdown
       const csvSel = document.getElementById('csvAccount');
       const prevCsv = csvSel.value;
       csvSel.innerHTML = banks.map(b => `<option value="${b}">${b}</option>`).join('');
@@ -547,7 +552,7 @@
       apiToken = '';
       document.getElementById('apiTokenInput').value = '';
       syncTokenUI();
-      document.getElementById('unlockStatus').textContent = 'Saved API token cleared. Enter the new token above.';
+      setStatus('unlockStatus', 'Saved API token cleared. Enter the new token above.', 'muted');
     }
 
     function toggleCustomCategory() {
@@ -692,16 +697,16 @@
     // --- Unlock / Lock ---
     async function unlockVault() {
       const rawUser = document.getElementById('userSelect').value.trim().replace(/[^a-zA-Z0-9]/g, '');
-      if (!rawUser) return (document.getElementById('unlockStatus').textContent = 'Enter a username.');
+      if (!rawUser) return setStatus('unlockStatus', 'Enter a username.', 'red');
       currentUser = rawUser.charAt(0).toUpperCase() + rawUser.slice(1).toLowerCase();
 
       const pass = document.getElementById('passphraseInput').value.trim();
       const enteredToken = document.getElementById('apiTokenInput').value.trim();
       const activeToken = apiToken || enteredToken;
 
-      if (!activeToken) return (document.getElementById('unlockStatus').textContent = 'Enter your API token.');
-      if (!pass) return (document.getElementById('unlockStatus').textContent = 'Enter a passphrase.');
-      document.getElementById('unlockStatus').textContent = 'Loading & decrypting...';
+      if (!activeToken) return setStatus('unlockStatus', 'Enter your API token.', 'red');
+      if (!pass) return setStatus('unlockStatus', 'Enter a passphrase.', 'red');
+      setStatus('unlockStatus', 'Loading & decrypting...', 'muted');
 
       try {
         const rows = await loadEncryptedFromServer(activeToken);
@@ -722,16 +727,16 @@
         document.getElementById('appView').classList.remove('hidden');
         document.getElementById('lockBtn').classList.remove('hidden');
         document.getElementById('activeUserBadge').textContent = `• ${currentUser}`;
-        document.getElementById('unlockStatus').textContent = '';
+        setStatus('unlockStatus', '', 'muted');
         render();
       } catch (e) {
         if (e.message.includes('Unauthorized')) {
           localStorage.removeItem(TOKEN_STORAGE_KEY);
           apiToken = '';
           syncTokenUI();
-          document.getElementById('unlockStatus').textContent = 'Invalid API token. Please check and re-enter.';
+          setStatus('unlockStatus', 'Invalid API token. Please check and re-enter.', 'red');
         } else {
-          document.getElementById('unlockStatus').textContent = 'Wrong passphrase or connection error.';
+          setStatus('unlockStatus', 'Wrong passphrase or connection error.', 'red');
         }
       }
     }
@@ -1266,7 +1271,7 @@
       const type = document.getElementById('type').value;
       const amount = parseFloat(document.getElementById('amount').value) || 0;
       if (amount <= 0) {
-        return (document.getElementById('status').textContent = 'Enter a valid amount.');
+        return setStatus('status', 'Enter a valid amount.', 'red');
       }
 
       const rawAccount = document.getElementById('account').value;
@@ -1277,7 +1282,7 @@
       const needsTo = type === 'Self Transfer' || type === 'Investment';
       const toAccount = needsTo ? document.getElementById('toAccount').value : '';
       if (type === 'Self Transfer' && account === toAccount) {
-        return (document.getElementById('status').textContent = 'From Bank and To Bank cannot be the same.');
+        return setStatus('status', 'From Bank and To Bank cannot be the same.', 'red');
       }
 
       const isCredit = ['Income', 'Opening Balance', 'Reimbursement Received'].includes(type);
@@ -1305,7 +1310,7 @@
 
       const btn = document.getElementById('submitBtn');
       btn.disabled = true;
-      document.getElementById('status').textContent = 'Encrypting & saving...';
+      setStatus('status', 'Encrypting & saving...', 'muted');
 
       try {
         const payload = await encryptPayload(entry, vaultKey);
@@ -1319,11 +1324,11 @@
         toggleCustomCategory();
         toggleCustomAccount();
         syncFormByType();
-        document.getElementById('status').textContent = 'Encrypted & saved!';
-        setTimeout(() => (document.getElementById('status').textContent = ''), 2500);
+        setStatus('status', 'Encrypted & saved!', 'green');
+        setTimeout(() => setStatus('status', '', 'muted'), 2500);
       } catch (err) {
         btn.disabled = false;
-        document.getElementById('status').textContent = 'Error: ' + err.message;
+        setStatus('status', 'Error: ' + err.message, 'red');
       }
     });
 
@@ -1400,7 +1405,7 @@
       }
       if (!toSave.length) return;
 
-      document.getElementById('importStatus').textContent = 'Encrypting & importing...';
+      setStatus('importStatus', 'Encrypting & importing...', 'muted');
       try {
         await saveEncryptedToServer(toSave);
         decryptedEntries.push(...plainToSave);
@@ -1409,9 +1414,9 @@
         document.getElementById('stagingList').innerHTML = '';
         document.getElementById('importBtn').classList.add('hidden');
         document.getElementById('csvFile').value = '';
-        document.getElementById('importStatus').textContent = `Imported ${plainToSave.length} encrypted rows!`;
+        setStatus('importStatus', `Imported ${plainToSave.length} encrypted rows!`, 'green');
       } catch (err) {
-        document.getElementById('importStatus').textContent = 'Error: ' + err.message;
+        setStatus('importStatus', 'Error: ' + err.message, 'red');
       }
     }
 
@@ -1419,7 +1424,7 @@
     function toggleExportPanel() {
       const panel = document.getElementById('exportPanel');
       panel.classList.toggle('hidden');
-      document.getElementById('exportStatus').textContent = '';
+      setStatus('exportStatus', '', 'muted');
 
       if (!panel.classList.contains('hidden') && !document.getElementById('exportTo').value) {
         const today = getLocalToday();
@@ -1429,8 +1434,7 @@
     }
 
     function exportToCSV(mode = 'all') {
-      const statusEl = document.getElementById('exportStatus');
-      statusEl.textContent = '';
+      setStatus('exportStatus', '', 'muted');
 
       let list = decryptedEntries;
       let suffix = '';
@@ -1439,7 +1443,7 @@
         const from = document.getElementById('exportFrom').value;
         const to = document.getElementById('exportTo').value;
         if (from && to && from > to) {
-          return (statusEl.textContent = '"From" date cannot be after "To" date.');
+          return setStatus('exportStatus', '"From" date cannot be after "To" date.', 'red');
         }
         list = decryptedEntries.filter(e => (!from || e.date >= from) && (!to || e.date <= to));
         suffix = `${from || 'start'}_to_${to || 'end'}`;
@@ -1448,7 +1452,7 @@
       }
 
       if (!list.length) {
-        return (statusEl.textContent = 'No entries found for that selection.');
+        return setStatus('exportStatus', 'No entries found for that selection.', 'red');
       }
 
       const headers = ['Date', 'Debit', 'Credit', 'Account', 'To Account', 'Category', 'Payment Mode', 'Notes', 'Type', 'Source', 'Ref'];
