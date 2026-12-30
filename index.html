@@ -52,6 +52,10 @@
       padding: 8px 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
     }
     button.primary:hover { background: var(--olive); }
+    .link-btn {
+      background: none; border: none; color: var(--olive); font-size: 0.76rem;
+      text-decoration: underline; cursor: pointer; padding: 0;
+    }
 
     .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
     .tab-btn {
@@ -93,15 +97,26 @@
     <p style="font-size: 0.82rem; color: var(--olive); margin-bottom: 12px;">
       Your passphrase decrypts only your own tab locally in this browser and is never sent to Google.
     </p>
+
+    <div id="tokenGroup">
+      <label for="apiTokenInput">API Token (One-Time Device Setup)</label>
+      <input type="password" id="apiTokenInput" placeholder="Enter your Apps Script API token" />
+    </div>
+
     <label for="userSelect">Select User</label>
     <select id="userSelect">
       <option value="Nelson">Nelson</option>
       <option value="Regina">Regina</option>
     </select>
+
     <label for="passphraseInput">Passphrase</label>
     <input type="password" id="passphraseInput" placeholder="Enter your private passphrase" />
+
     <button class="primary" onclick="unlockVault()">Unlock & Load</button>
     <div class="status" id="unlockStatus"></div>
+    <div id="resetTokenWrap" class="hidden" style="text-align:center; margin-top:8px;">
+      <button type="button" class="link-btn" onclick="resetApiToken()">Change saved API token</button>
+    </div>
   </section>
 
   <!-- Main App -->
@@ -293,11 +308,12 @@
   </div>
 
   <script>
-    // === CONFIGURE THESE TWO LINES ===
-    const API_URL = 'https://script.google.com/macros/s/AKfycbxQIAffiWy5HGBMnTFWn9JXIq6GS6FtCFEQCgt2ZrjLfSx5cjHbldCfyYr10Ep5oGg/exec';
-    const API_TOKEN = 'clabessie';
-    // =================================
+    // === CONFIGURE THIS LINE ONLY ===
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzQBdth9cwDjtPHbHIMd968ZqPKP39JonxcdkHLiPz72IsDzYJe2uI38lePwMbmssKp/exec';
+    // ================================
 
+    const TOKEN_STORAGE_KEY = 'expense_tracker_api_token';
+    let apiToken = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
     let currentUser = 'Nelson';
     let vaultKey = null;
     let decryptedEntries = [];
@@ -308,6 +324,21 @@
     const PASTEL_PALETTE = ['#A8B5A2', '#B8B0C8', '#C27B63', '#3F4A3C', '#1E2738', '#D8C7B8', '#8FA0A8'];
 
     document.getElementById('date').valueAsDate = new Date();
+    syncTokenUI();
+
+    function syncTokenUI() {
+      const hasToken = Boolean(apiToken);
+      document.getElementById('tokenGroup').classList.toggle('hidden', hasToken);
+      document.getElementById('resetTokenWrap').classList.toggle('hidden', !hasToken);
+    }
+
+    function resetApiToken() {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      apiToken = '';
+      document.getElementById('apiTokenInput').value = '';
+      syncTokenUI();
+      document.getElementById('unlockStatus').textContent = 'Saved API token cleared. Enter the new token above.';
+    }
 
     function toggleCustomCategory() {
       const cat = document.getElementById('category').value;
@@ -355,9 +386,9 @@
       return JSON.parse(dec.decode(plain));
     }
 
-    // --- Fetch API Bridge (Bypasses Apps Script /u/3/ Redirect) ---
-    async function loadEncryptedFromServer() {
-      const url = `${API_URL}?user=${encodeURIComponent(currentUser)}&token=${encodeURIComponent(API_TOKEN)}`;
+    // --- Fetch API Bridge ---
+    async function loadEncryptedFromServer(token) {
+      const url = `${API_URL}?user=${encodeURIComponent(currentUser)}&token=${encodeURIComponent(token)}`;
       const res = await fetch(url);
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'Failed to load data');
@@ -368,7 +399,7 @@
       const res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ token: API_TOKEN, user: currentUser, records })
+        body: JSON.stringify({ token: apiToken, user: currentUser, records })
       });
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'Failed to save data');
@@ -379,11 +410,21 @@
     async function unlockVault() {
       currentUser = document.getElementById('userSelect').value;
       const pass = document.getElementById('passphraseInput').value.trim();
+      const enteredToken = document.getElementById('apiTokenInput').value.trim();
+      const activeToken = apiToken || enteredToken;
+
+      if (!activeToken) return (document.getElementById('unlockStatus').textContent = 'Enter your API token.');
       if (!pass) return (document.getElementById('unlockStatus').textContent = 'Enter a passphrase.');
       document.getElementById('unlockStatus').textContent = 'Loading & decrypting...';
 
       try {
-        const rows = await loadEncryptedFromServer();
+        const rows = await loadEncryptedFromServer(activeToken);
+        // Token accepted by server — save it once on this device
+        apiToken = activeToken;
+        localStorage.setItem(TOKEN_STORAGE_KEY, apiToken);
+        document.getElementById('apiTokenInput').value = '';
+        syncTokenUI();
+
         const decoded = [];
         for (const r of rows) {
           const item = await decryptPayload(r.payload, pass);
@@ -398,8 +439,14 @@
         document.getElementById('unlockStatus').textContent = '';
         render();
       } catch (e) {
-        document.getElementById('unlockStatus').textContent =
-          e.message.includes('Unauthorized') ? 'API Token mismatch.' : 'Wrong passphrase or connection error.';
+        if (e.message.includes('Unauthorized')) {
+          localStorage.removeItem(TOKEN_STORAGE_KEY);
+          apiToken = '';
+          syncTokenUI();
+          document.getElementById('unlockStatus').textContent = 'Invalid API token. Please check and re-enter.';
+        } else {
+          document.getElementById('unlockStatus').textContent = 'Wrong passphrase or connection error.';
+        }
       }
     }
 
@@ -412,6 +459,7 @@
       document.getElementById('appView').classList.add('hidden');
       document.getElementById('lockBtn').classList.add('hidden');
       document.getElementById('unlockView').classList.remove('hidden');
+      syncTokenUI();
     }
 
     // --- Navigation & Formatting ---
