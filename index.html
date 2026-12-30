@@ -5,19 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Private Expense Tracker</title>
   <style>
+    /* Light Mode (Option A) */
     :root {
-      color-scheme: dark;
-      --bg: #0F172A;          /* Deep Navy-Charcoal */
-      --surface: #1E293B;     /* Elevated Slate Card */
-      --sage: #334155;        /* Muted Slate Badge */
-      --lavender: #475569;    /* Subtle Lock Pill */
-      --red: #F87171;         /* Hard Spend / Alert */
-      --amber: #FBBF24;       /* Warning Expense / Pending */
-      --green: #34D399;       /* Income / Healthy */
-      --accent: #60A5FA;      /* Neutral Transfer / Invest */
-      --muted: #94A3B8;       /* Soft Slate Labels */
-      --navy: #F8FAFC;        /* Crisp Off-White Text */
-      --border: #334155;
+      color-scheme: light dark;
+      --bg: #F4F6F9;          /* Cool Alabaster */
+      --surface: #FFFFFF;
+      --sage: #D1FAE5;        /* Soft Mint Accent */
+      --lavender: #E0E7FF;    /* Soft Indigo Pill */
+      --red: #DC2626;         /* Clear Debit Red */
+      --amber: #D97706;       /* Clear Warning Amber */
+      --green: #059669;       /* Clear Credit Emerald */
+      --accent: #2563EB;      /* Transfer Blue */
+      --muted: #64748B;       /* Slate Muted Labels */
+      --navy: #0F172A;        /* Deep Slate Navy */
+      --border: #E2E8F0;
+      --btn-text: #FFFFFF;
+      --disabled-bg: #E2E8F0;
+    }
+
+    /* Dark Mode (Auto System Match) */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0F172A;
+        --surface: #1E293B;
+        --sage: #334155;
+        --lavender: #475569;
+        --red: #F87171;
+        --amber: #FBBF24;
+        --green: #34D399;
+        --accent: #60A5FA;
+        --muted: #94A3B8;
+        --navy: #F8FAFC;
+        --border: #334155;
+        --btn-text: #0F172A;
+        --disabled-bg: #0B1120;
+      }
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -51,25 +73,31 @@
     .accent-val { color: var(--accent); }
 
     button.primary {
-      width: 100%; background: var(--navy); color: #0F172A; border: none; border-radius: 8px;
+      width: 100%; background: var(--navy); color: var(--btn-text); border: none; border-radius: 8px;
       padding: 11px; font-size: 0.92rem; font-weight: 700; cursor: pointer;
     }
-    button.primary:hover { background: #CBD5E1; }
+    button.primary:hover { opacity: 0.9; }
     button.secondary {
-      background: var(--sage); color: var(--navy); border: 1px solid var(--lavender); border-radius: 8px;
+      background: var(--lavender); color: var(--navy); border: 1px solid var(--border); border-radius: 8px;
       padding: 8px 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
     }
     .link-btn {
       background: none; border: none; color: var(--muted); font-size: 0.76rem;
       text-decoration: underline; cursor: pointer; padding: 0;
     }
+    .tx-actions { margin-top: 4px; font-size: 0.7rem; color: var(--muted); }
+    .tx-actions button {
+      background: none; border: none; color: var(--muted); font-size: 0.7rem;
+      cursor: pointer; padding: 0 2px; text-decoration: underline;
+    }
+    .tx-actions button:hover { color: var(--navy); }
 
     .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
     .tab-btn {
       flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--surface); color: var(--muted); font-weight: 600; font-size: 0.85rem; cursor: pointer;
     }
-    .tab-btn.active { background: var(--navy); color: #0F172A; border-color: var(--navy); }
+    .tab-btn.active { background: var(--navy); color: var(--btn-text); border-color: var(--navy); }
 
     .status { font-size: 0.8rem; color: var(--muted); text-align: center; min-height: 1.1em; margin-top: 6px; }
 
@@ -82,9 +110,9 @@
       display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.68rem;
       background: var(--sage); color: var(--navy); margin-right: 4px;
     }
-    .badge-red { background: rgba(248, 113, 113, 0.18); color: var(--red); }
-    .badge-amber { background: rgba(251, 191, 36, 0.18); color: var(--amber); }
-    .badge-green { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+    .badge-red { background: rgba(220, 38, 38, 0.14); color: var(--red); }
+    .badge-amber { background: rgba(217, 119, 6, 0.16); color: var(--amber); }
+    .badge-green { background: rgba(5, 150, 105, 0.15); color: var(--green); }
 
     .staging-row {
       display: flex; align-items: center; gap: 8px; padding: 8px 0;
@@ -167,9 +195,9 @@
     </section>
 
     <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('entry', this)">Quick Entry</button>
-      <button class="tab-btn" onclick="switchTab('import', this)">Import CSV</button>
-      <button class="tab-btn" onclick="switchTab('dashboard', this)">Dashboard</button>
+      <button class="tab-btn active" id="tabEntryBtn" onclick="switchTab('entry', this)">Quick Entry</button>
+      <button class="tab-btn" id="tabImportBtn" onclick="switchTab('import', this)">Import CSV</button>
+      <button class="tab-btn" id="tabDashBtn" onclick="switchTab('dashboard', this)">Dashboard</button>
     </div>
 
     <!-- Manual Entry -->
@@ -233,7 +261,7 @@
             id="customCategory"
             placeholder="Enter custom category..."
             disabled
-            style="background:#0B1120; color:#64748B; cursor:not-allowed; margin-top:-4px;"
+            style="background:var(--disabled-bg); color:var(--muted); cursor:not-allowed; margin-top:-4px;"
           />
         </div>
         <div>
@@ -252,6 +280,7 @@
       <input type="text" id="notes" placeholder="e.g., Petrol, Nifty 50 SIP, Client lunch, Swiggy" />
 
       <button type="submit" class="primary" id="submitBtn">Encrypt & Save</button>
+      <button type="button" class="secondary hidden" id="cancelEditBtn" style="width:100%; margin-top:8px;" onclick="cancelEdit()">Cancel Edit</button>
       <div class="status" id="status"></div>
     </form>
 
@@ -432,7 +461,7 @@
       </div>
     </section>
 
-    <!-- Recent Entries + Export -->
+    <!-- Recent Entries + Search + Export -->
     <section>
       <div class="toolbar">
         <h2 style="font-size: 0.95rem; color: var(--muted);">Recent Entries</h2>
@@ -457,19 +486,31 @@
         <div class="status" id="exportStatus"></div>
       </div>
 
+      <input
+        type="text"
+        id="txSearch"
+        placeholder="Search by note, bank, category, or date (YYYY-MM-DD)..."
+        oninput="render()"
+        style="font-size:0.82rem; padding:8px 10px; margin-bottom:10px;"
+      />
+
       <div id="txList"></div>
     </section>
   </div>
 
   <script>
     // === CONFIGURE THIS LINE ONLY ===
-    const API_URL = 'https://script.google.com/macros/s/AKfycbysMAHOCCaJBSm0qTGOrr6gzwyJwfVz5gbsxGrK0CO24ejQlCWO-AIbp3HGtwVQMgNj/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyxt7ZyKupx02d8HCPj4Uj4qcorL1TokrLsH3iEYirrM3Awc3swXRzPeEva8xvjR_Q/exec';
     // ================================
 
     const TOKEN_STORAGE_KEY = 'expense_tracker_api_token';
     const DEFAULT_BANKS = ['Cash / Wallet'];
     const INV_OPTIONS = ['Mutual Funds', 'Stocks'];
     const NEEDS_CATS = ['Groceries', 'Bills & Utilities', 'Commute & Fuel', 'Family & Kids'];
+    const STANDARD_CATS = [
+      'Food & Dining', 'Commute & Fuel', 'Groceries', 'Bills & Utilities',
+      'Subscriptions', 'Family & Kids', 'Shopping', 'Salary / Bonus', 'Other'
+    ];
     const NON_OPERATING_TYPES = [
       'Card Settlement', 'Self Transfer', 'Investment', 'Opening Balance',
       'Reimbursable Expense', 'Reimbursement Received'
@@ -480,6 +521,7 @@
     let vaultKey = null;
     let decryptedEntries = [];
     let stagedRows = [];
+    let editingRef = null;
 
     const enc = new TextEncoder();
     const dec = new TextDecoder();
@@ -500,7 +542,6 @@
       document.getElementById('date').value = getLocalToday();
     }
 
-    // Dynamically collect Cash / Wallet + any bank/institution logged by this user
     function getKnownBanks() {
       const set = new Set(DEFAULT_BANKS);
       for (const e of decryptedEntries) {
@@ -561,8 +602,8 @@
       const isOther = cat === 'Other';
       customInput.disabled = !isOther;
       customInput.required = isOther;
-      customInput.style.background = isOther ? 'var(--bg)' : '#0B1120';
-      customInput.style.color = isOther ? 'var(--navy)' : '#64748B';
+      customInput.style.background = isOther ? 'var(--bg)' : 'var(--disabled-bg)';
+      customInput.style.color = isOther ? 'var(--navy)' : 'var(--muted)';
       customInput.style.cursor = isOther ? 'text' : 'not-allowed';
       if (!isOther) customInput.value = '';
     }
@@ -683,15 +724,27 @@
       return data.rows || [];
     }
 
-    async function saveEncryptedToServer(records) {
+    async function postToServer(payloadObj) {
       const res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ token: apiToken, user: currentUser, records })
+        body: JSON.stringify({ token: apiToken, user: currentUser, ...payloadObj })
       });
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'Failed to save data');
+      if (!data.ok) throw new Error(data.error || 'Server request failed');
       return data;
+    }
+
+    async function saveEncryptedToServer(records) {
+      return postToServer({ action: 'add', records });
+    }
+
+    async function updateEncryptedOnServer(id, payload) {
+      return postToServer({ action: 'update', id, payload });
+    }
+
+    async function deleteEncryptedOnServer(id) {
+      return postToServer({ action: 'delete', id });
     }
 
     // --- Unlock / Lock ---
@@ -718,6 +771,7 @@
         const decoded = [];
         for (const r of rows) {
           const item = await decryptPayload(r.payload, pass);
+          if (!item.ref) item.ref = r.id;
           decoded.push(item);
         }
         vaultKey = pass;
@@ -745,6 +799,7 @@
       vaultKey = null;
       decryptedEntries = [];
       stagedRows = [];
+      cancelEdit();
       document.getElementById('passphraseInput').value = '';
       document.getElementById('activeUserBadge').textContent = '';
       document.getElementById('appView').classList.add('hidden');
@@ -756,7 +811,7 @@
     // --- Navigation & Formatting ---
     function switchTab(tab, btn) {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+      if (btn) btn.classList.add('active');
       document.getElementById('expenseForm').classList.toggle('hidden', tab !== 'entry');
       document.getElementById('importView').classList.toggle('hidden', tab !== 'import');
       document.getElementById('dashboardView').classList.toggle('hidden', tab !== 'dashboard');
@@ -798,28 +853,132 @@
       document.getElementById('totalDebit').textContent = formatINR(totalDebit);
       document.getElementById('totalCredit').textContent = formatINR(totalCredit);
 
-      document.getElementById('txList').innerHTML = decryptedEntries.slice().reverse().slice(0, 10).map(e => {
-        const acctStr = e.toAccount ? `${e.account || 'Bank'} → ${e.toAccount}` : (e.account || e.mode);
-        let amtHtml = '';
-        if (e.type === 'Self Transfer') {
-          amtHtml = `<div class="accent-val">${formatINR(e.debit || e.credit)}</div>`;
-        } else if (e.type === 'Investment') {
-          amtHtml = `<div class="green-val">${formatINR(e.debit || e.credit)}</div>`;
-        } else if (e.type === 'Reimbursable Expense') {
-          amtHtml = `<div class="amber-val">-${formatINR(e.debit)}</div>`;
-        } else {
-          if (e.debit > 0) amtHtml += `<div class="red-val">-${formatINR(e.debit)}</div>`;
-          if (e.credit > 0) amtHtml += `<div class="green-val">+${formatINR(e.credit)}</div>`;
+      const q = (document.getElementById('txSearch').value || '').trim().toLowerCase();
+      let list = decryptedEntries.slice().reverse();
+      if (q) {
+        list = list.filter(e =>
+          `${e.date} ${e.notes || ''} ${e.account || ''} ${e.toAccount || ''} ${e.category || ''} ${e.type || ''}`
+            .toLowerCase()
+            .includes(q)
+        ).slice(0, 30);
+      } else {
+        list = list.slice(0, 10);
+      }
+
+      document.getElementById('txList').innerHTML = list.length
+        ? list.map(e => {
+            const acctStr = e.toAccount ? `${e.account || 'Bank'} → ${e.toAccount}` : (e.account || e.mode);
+            let amtHtml = '';
+            if (e.type === 'Self Transfer') {
+              amtHtml = `<div class="accent-val">${formatINR(e.debit || e.credit)}</div>`;
+            } else if (e.type === 'Investment') {
+              amtHtml = `<div class="green-val">${formatINR(e.debit || e.credit)}</div>`;
+            } else if (e.type === 'Reimbursable Expense') {
+              amtHtml = `<div class="amber-val">-${formatINR(e.debit)}</div>`;
+            } else {
+              if (e.debit > 0) amtHtml += `<div class="red-val">-${formatINR(e.debit)}</div>`;
+              if (e.credit > 0) amtHtml += `<div class="green-val">+${formatINR(e.credit)}</div>`;
+            }
+            const safeRef = String(e.ref || '').replace(/'/g, "\\'");
+            return `
+              <div class="tx-item">
+                <div>
+                  <div><span class="badge">${e.category || e.type}</span> ${e.notes || acctStr}</div>
+                  <div class="tx-meta">${e.date} • ${acctStr} • ${e.type}</div>
+                </div>
+                <div style="text-align:right; font-weight:700;">
+                  ${amtHtml}
+                  <div class="tx-actions">
+                    <button type="button" onclick="startEdit('${safeRef}')">Edit</button> ·
+                    <button type="button" onclick="deleteEntry('${safeRef}')">Del</button>
+                  </div>
+                </div>
+              </div>`;
+          }).join('')
+        : '<p style="font-size:0.82rem; color:var(--muted); text-align:center; padding:12px 0;">No matching entries.</p>';
+    }
+
+    // --- Edit & Delete Entries ---
+    function startEdit(ref) {
+      const entry = decryptedEntries.find(e => e.ref === ref);
+      if (!entry) return;
+
+      editingRef = ref;
+      switchTab('entry', document.getElementById('tabEntryBtn'));
+
+      document.getElementById('date').value = entry.date || getLocalToday();
+      document.getElementById('type').value = entry.type || 'Expense';
+      populateBankDropdowns();
+
+      const amt = entry.debit > 0 ? entry.debit : entry.credit;
+      document.getElementById('amount').value = amt || '';
+
+      const accSel = document.getElementById('account');
+      if ([...accSel.options].some(o => o.value === entry.account)) {
+        accSel.value = entry.account;
+        toggleCustomAccount();
+      } else if (entry.account) {
+        accSel.value = 'Other';
+        toggleCustomAccount();
+        document.getElementById('customAccount').value = entry.account;
+      }
+
+      if (entry.toAccount) {
+        const toSel = document.getElementById('toAccount');
+        if ([...toSel.options].some(o => o.value === entry.toAccount)) {
+          toSel.value = entry.toAccount;
         }
-        return `
-          <div class="tx-item">
-            <div>
-              <div><span class="badge">${e.category || e.type}</span> ${e.notes || acctStr}</div>
-              <div class="tx-meta">${e.date} • ${acctStr} • ${e.type}</div>
-            </div>
-            <div style="text-align:right; font-weight:700;">${amtHtml}</div>
-          </div>`;
-      }).join('');
+      }
+
+      if (!NON_OPERATING_TYPES.includes(entry.type)) {
+        if (STANDARD_CATS.includes(entry.category)) {
+          document.getElementById('category').value = entry.category;
+          toggleCustomCategory();
+        } else {
+          document.getElementById('category').value = 'Other';
+          toggleCustomCategory();
+          document.getElementById('customCategory').value = entry.category || '';
+        }
+        document.getElementById('mode').value = entry.mode || 'UPI / GPay';
+      }
+
+      document.getElementById('notes').value = entry.notes || '';
+      document.getElementById('submitBtn').textContent = 'Update Entry';
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+      setStatus('status', 'Editing entry — save to overwrite.', 'muted');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function cancelEdit() {
+      editingRef = null;
+      document.getElementById('expenseForm').reset();
+      setTodayLocal();
+      toggleCustomCategory();
+      toggleCustomAccount();
+      syncFormByType();
+      document.getElementById('submitBtn').textContent = 'Encrypt & Save';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+      setStatus('status', '', 'muted');
+    }
+
+    async function deleteEntry(ref) {
+      if (!confirm('Delete this entry permanently?')) return;
+      setStatus('status', 'Deleting entry...', 'muted');
+      try {
+        await deleteEncryptedOnServer(ref);
+        decryptedEntries = decryptedEntries.filter(e => e.ref !== ref);
+        if (editingRef === ref) cancelEdit();
+        populateBankDropdowns();
+        render();
+        if (!document.getElementById('dashboardView').classList.contains('hidden')) {
+          populateMonths();
+          renderDashboard();
+        }
+        setStatus('status', 'Entry deleted.', 'green');
+        setTimeout(() => setStatus('status', '', 'muted'), 2000);
+      } catch (err) {
+        setStatus('status', 'Error: ' + err.message, 'red');
+      }
     }
 
     // --- Analytics & RAG Dashboard ---
@@ -1265,7 +1424,7 @@
         : '<p style="color:var(--muted);">—</p>';
     }
 
-    // --- Manual Entry Submit ---
+    // --- Manual Entry Submit (Add or Update) ---
     document.getElementById('expenseForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const type = document.getElementById('type').value;
@@ -1294,6 +1453,7 @@
         ? type
         : (selectedCat === 'Other' ? (document.getElementById('customCategory').value.trim() || 'Other') : selectedCat);
 
+      const isUpdate = Boolean(editingRef);
       const entry = {
         date: document.getElementById('date').value,
         debit,
@@ -1305,26 +1465,36 @@
         notes: document.getElementById('notes').value.trim(),
         type,
         source: 'Manual',
-        ref: 'M-' + Date.now()
+        ref: isUpdate ? editingRef : ('M-' + Date.now())
       };
 
       const btn = document.getElementById('submitBtn');
       btn.disabled = true;
-      setStatus('status', 'Encrypting & saving...', 'muted');
+      setStatus('status', isUpdate ? 'Re-encrypting & updating...' : 'Encrypting & saving...', 'muted');
 
       try {
         const payload = await encryptPayload(entry, vaultKey);
-        await saveEncryptedToServer([{ id: entry.ref, payload }]);
-        decryptedEntries.push(entry);
-        populateBankDropdowns();
-        render();
+        if (isUpdate) {
+          await updateEncryptedOnServer(entry.ref, payload);
+          const idx = decryptedEntries.findIndex(e => e.ref === entry.ref);
+          if (idx !== -1) decryptedEntries[idx] = entry;
+          cancelEdit();
+          populateBankDropdowns();
+          render();
+          setStatus('status', 'Entry updated!', 'green');
+        } else {
+          await saveEncryptedToServer([{ id: entry.ref, payload }]);
+          decryptedEntries.push(entry);
+          populateBankDropdowns();
+          render();
+          document.getElementById('expenseForm').reset();
+          setTodayLocal();
+          toggleCustomCategory();
+          toggleCustomAccount();
+          syncFormByType();
+          setStatus('status', 'Encrypted & saved!', 'green');
+        }
         btn.disabled = false;
-        document.getElementById('expenseForm').reset();
-        setTodayLocal();
-        toggleCustomCategory();
-        toggleCustomAccount();
-        syncFormByType();
-        setStatus('status', 'Encrypted & saved!', 'green');
         setTimeout(() => setStatus('status', '', 'muted'), 2500);
       } catch (err) {
         btn.disabled = false;
