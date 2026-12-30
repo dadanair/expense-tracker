@@ -6,14 +6,16 @@
   <title>Private Expense Tracker</title>
   <style>
     :root {
-      --bg: #F6F3EC;          /* Warm Cream */
-      --surface: #FFFFFF;
-      --sage: #A8B5A2;        /* Soft Sage */
-      --lavender: #B8B0C8;    /* Dusty Lavender */
-      --terracotta: #C27B63;  /* Muted Terracotta */
-      --olive: #3F4A3C;       /* Deep Olive */
-      --navy: #1E2738;        /* Midnight Navy */
-      --border: #E2DDD2;
+      color-scheme: dark;
+      --bg: #0F172A;          /* Deep Navy-Charcoal */
+      --surface: #1E293B;     /* Elevated Slate Card */
+      --sage: #334155;        /* Muted Slate Badge */
+      --lavender: #475569;    /* Subtle Lock Pill */
+      --terracotta: #F87171;  /* Soft Coral Debit */
+      --olive: #34D399;       /* Mint Emerald Credit */
+      --muted: #94A3B8;       /* Soft Slate Labels */
+      --navy: #F8FAFC;        /* Crisp Off-White Text */
+      --border: #334155;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -22,47 +24,47 @@
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
     header h1 { font-size: 1.35rem; color: var(--navy); }
     .lock-pill {
-      font-size: 0.72rem; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 600; padding: 5px 11px; border-radius: 999px;
       background: var(--lavender); color: var(--navy); border: none; cursor: pointer;
     }
 
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
     .hidden { display: none !important; }
 
-    label { font-size: 0.78rem; font-weight: 600; color: var(--olive); display: block; margin-bottom: 4px; }
+    label { font-size: 0.78rem; font-weight: 600; color: var(--muted); display: block; margin-bottom: 4px; }
     input, select {
       width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
       font-size: 0.92rem; color: var(--navy); background: var(--bg); margin-bottom: 10px;
     }
-    input:focus, select:focus { outline: 2px solid var(--sage); border-color: transparent; }
+    input:focus, select:focus { outline: 2px solid #60A5FA; border-color: transparent; }
 
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-    .card-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--olive); margin-bottom: 4px; }
+    .card-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
     .card-value { font-size: 1.3rem; font-weight: 700; }
     .debit-val { color: var(--terracotta); }
     .credit-val { color: var(--olive); }
 
     button.primary {
-      width: 100%; background: var(--navy); color: var(--bg); border: none; border-radius: 8px;
-      padding: 11px; font-size: 0.92rem; font-weight: 600; cursor: pointer;
+      width: 100%; background: var(--navy); color: #0F172A; border: none; border-radius: 8px;
+      padding: 11px; font-size: 0.92rem; font-weight: 700; cursor: pointer;
     }
+    button.primary:hover { background: #CBD5E1; }
     button.secondary {
-      background: var(--sage); color: var(--navy); border: none; border-radius: 8px;
+      background: var(--sage); color: var(--navy); border: 1px solid var(--lavender); border-radius: 8px;
       padding: 8px 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
     }
-    button.primary:hover { background: var(--olive); }
     .link-btn {
-      background: none; border: none; color: var(--olive); font-size: 0.76rem;
+      background: none; border: none; color: var(--muted); font-size: 0.76rem;
       text-decoration: underline; cursor: pointer; padding: 0;
     }
 
     .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
     .tab-btn {
       flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--olive); font-weight: 600; font-size: 0.85rem; cursor: pointer;
+      background: var(--surface); color: var(--muted); font-weight: 600; font-size: 0.85rem; cursor: pointer;
     }
-    .tab-btn.active { background: var(--navy); color: var(--bg); border-color: var(--navy); }
+    .tab-btn.active { background: var(--navy); color: #0F172A; border-color: var(--navy); }
 
     .status { font-size: 0.8rem; color: var(--terracotta); text-align: center; min-height: 1.1em; margin-top: 6px; }
 
@@ -70,12 +72,12 @@
       background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
       padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
     }
-    .tx-meta { font-size: 0.76rem; color: var(--olive); margin-top: 2px; }
+    .tx-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
     .badge {
-      display: inline-block; padding: 2px 6px; border-radius: 6px; font-size: 0.68rem;
+      display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.68rem;
       background: var(--sage); color: var(--navy); margin-right: 4px;
     }
-    .badge-dup { background: #F0D9C8; color: var(--terracotta); }
+    .badge-dup { background: rgba(248, 113, 113, 0.18); color: #FCA5A5; }
 
     .staging-row {
       display: flex; align-items: center; gap: 8px; padding: 8px 0;
@@ -87,14 +89,14 @@
 </head>
 <body>
   <header>
-    <h1>Expense Tracker <span id="activeUserBadge" style="font-size:0.75rem; font-weight:500; color:var(--olive);"></span></h1>
+    <h1>Expense Tracker <span id="activeUserBadge" style="font-size:0.75rem; font-weight:500; color:var(--muted);"></span></h1>
     <button id="lockBtn" class="lock-pill hidden" onclick="lockVault()">Lock Vault</button>
   </header>
 
   <!-- Passphrase Gate -->
   <section id="unlockView" class="card">
     <h2 style="font-size: 1.05rem; margin-bottom: 6px;">Unlock Your Vault</h2>
-    <p style="font-size: 0.82rem; color: var(--olive); margin-bottom: 12px;">
+    <p style="font-size: 0.82rem; color: var(--muted); margin-bottom: 12px;">
       Your passphrase decrypts only your own tab locally in this browser and is never sent to Google.
     </p>
 
@@ -184,7 +186,7 @@
             id="customCategory"
             placeholder="Enter custom category..."
             disabled
-            style="background:#E8E4DA; color:#7A7D75; cursor:not-allowed; margin-top:-4px;"
+            style="background:#0B1120; color:#64748B; cursor:not-allowed; margin-top:-4px;"
           />
         </div>
         <div>
@@ -210,7 +212,7 @@
     <section id="importView" class="card hidden">
       <label for="csvFile">Upload CSV Statement (Date, Debit, Credit, Notes, Ref)</label>
       <input type="file" id="csvFile" accept=".csv" onchange="handleCSVUpload(event)" />
-      <p style="font-size: 0.76rem; color: var(--olive); margin-bottom: 10px;">
+      <p style="font-size: 0.76rem; color: var(--muted); margin-bottom: 10px;">
         Parsed locally in your browser. Rows matching an existing Ref or same amount within ±2 days are flagged.
       </p>
       <div id="stagingList"></div>
@@ -229,7 +231,7 @@
 
       <!-- GAR Report -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--olive); margin-bottom:10px;">GAR Report (Earnings vs. Expenses)</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:10px;">GAR Report (Earnings vs. Expenses)</h3>
         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; text-align:center;">
           <div style="background:var(--bg); padding:10px 6px; border-radius:8px;">
             <div class="card-label">Gross</div>
@@ -242,19 +244,19 @@
           <div style="background:var(--bg); padding:10px 6px; border-radius:8px;">
             <div class="card-label">Retention</div>
             <div id="garRet" style="font-weight:700; color:var(--navy); font-size:0.98rem;">₹0</div>
-            <div id="garRate" style="font-size:0.68rem; color:var(--olive);">0% saved</div>
+            <div id="garRate" style="font-size:0.68rem; color:var(--muted);">0% saved</div>
           </div>
         </div>
-        <div id="dashRunRate" style="font-size:0.74rem; color:var(--olive); margin-top:10px; text-align:center;"></div>
+        <div id="dashRunRate" style="font-size:0.74rem; color:var(--muted); margin-top:10px; text-align:center;"></div>
       </div>
 
       <!-- Overall MoM -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--olive); margin-bottom:6px;">Overall Spend — Month-on-Month</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:6px;">Overall Spend — Month-on-Month</h3>
         <div style="display:flex; justify-content:space-between; align-items:baseline;">
           <div>
             <span style="font-size:1.25rem; font-weight:700;" id="momCurr">₹0</span>
-            <span style="font-size:0.76rem; color:var(--olive);" id="momPrev">vs ₹0 last mo</span>
+            <span style="font-size:0.76rem; color:var(--muted);" id="momPrev">vs ₹0 last mo</span>
           </div>
           <span id="momDelta" class="badge" style="font-size:0.74rem;">—</span>
         </div>
@@ -262,36 +264,36 @@
 
       <!-- Category Spend Bars -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--olive); margin-bottom:10px;">Spend by Category</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:10px;">Spend by Category</h3>
         <div id="catBars"></div>
       </div>
 
       <!-- Category-wise MoM Table -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--olive); margin-bottom:8px;">Category-wise MoM Comparison</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:8px;">Category-wise MoM Comparison</h3>
         <div id="catMomTable" style="font-size:0.78rem;"></div>
       </div>
 
       <!-- Vendor-wise MoM Table -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--olive); margin-bottom:8px;">Vendor-wise MoM (Top 10)</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:8px;">Vendor-wise MoM (Top 10)</h3>
         <div id="vendorMomTable" style="font-size:0.78rem;"></div>
       </div>
 
       <!-- Subscriptions Breakdown -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--olive); margin-bottom:8px;">Subscriptions Breakdown</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:8px;">Subscriptions Breakdown</h3>
         <div id="subList" style="font-size:0.8rem;"></div>
       </div>
 
       <!-- Payment Mode Split & Top 5 -->
       <div class="row-2" style="margin-bottom:14px;">
         <div class="card" style="margin-bottom:0;">
-          <h3 style="font-size:0.84rem; color:var(--olive); margin-bottom:8px;">Payment Mode</h3>
+          <h3 style="font-size:0.84rem; color:var(--muted); margin-bottom:8px;">Payment Mode</h3>
           <div id="modeSplit" style="font-size:0.78rem;"></div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3 style="font-size:0.84rem; color:var(--olive); margin-bottom:8px;">Top 5 Spends</h3>
+          <h3 style="font-size:0.84rem; color:var(--muted); margin-bottom:8px;">Top 5 Spends</h3>
           <div id="topSpends" style="font-size:0.76rem;"></div>
         </div>
       </div>
@@ -300,7 +302,7 @@
     <!-- Recent Entries + Export -->
     <section>
       <div class="toolbar">
-        <h2 style="font-size: 0.95rem; color: var(--olive);">Recent Entries</h2>
+        <h2 style="font-size: 0.95rem; color: var(--muted);">Recent Entries</h2>
         <button class="secondary" onclick="exportToCSV()">Export Excel / CSV</button>
       </div>
       <div id="txList"></div>
@@ -321,9 +323,17 @@
 
     const enc = new TextEncoder();
     const dec = new TextDecoder();
-    const PASTEL_PALETTE = ['#A8B5A2', '#B8B0C8', '#C27B63', '#3F4A3C', '#1E2738', '#D8C7B8', '#8FA0A8'];
+    const DARK_CHART_PALETTE = ['#60A5FA', '#34D399', '#A78BFA', '#F87171', '#818CF8', '#2DD4BF', '#94A3B8'];
 
-    document.getElementById('date').valueAsDate = new Date();
+    function setTodayLocal() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      document.getElementById('date').value = `${yyyy}-${mm}-${dd}`;
+    }
+
+    setTodayLocal();
     syncTokenUI();
 
     function syncTokenUI() {
@@ -346,8 +356,8 @@
       const isOther = cat === 'Other';
       customInput.disabled = !isOther;
       customInput.required = isOther;
-      customInput.style.background = isOther ? 'var(--bg)' : '#E8E4DA';
-      customInput.style.color = isOther ? 'var(--navy)' : '#7A7D75';
+      customInput.style.background = isOther ? 'var(--bg)' : '#0B1120';
+      customInput.style.color = isOther ? 'var(--navy)' : '#64748B';
       customInput.style.cursor = isOther ? 'text' : 'not-allowed';
       if (!isOther) customInput.value = '';
     }
@@ -419,7 +429,6 @@
 
       try {
         const rows = await loadEncryptedFromServer(activeToken);
-        // Token accepted by server — save it once on this device
         apiToken = activeToken;
         localStorage.setItem(TOKEN_STORAGE_KEY, apiToken);
         document.getElementById('apiTokenInput').value = '';
@@ -517,7 +526,10 @@
       const sel = document.getElementById('dashMonth');
       const currentVal = sel.value;
       const months = [...new Set(decryptedEntries.map(e => getMonthKey(e.date)).filter(Boolean))].sort().reverse();
-      if (!months.length) months.push(new Date().toISOString().slice(0, 7));
+      if (!months.length) {
+        const d = new Date();
+        months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      }
       sel.innerHTML = months.map(m => `<option value="${m}">${m}</option>`).join('');
       if (months.includes(currentVal)) sel.value = currentVal;
     }
@@ -555,7 +567,8 @@
       document.getElementById('garRate').textContent = gross > 0 ? `${rate.toFixed(1)}% retained` : 'No earnings logged';
 
       const today = new Date();
-      const isCurrMonth = ym === today.toISOString().slice(0, 7);
+      const currLocalYm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+      const isCurrMonth = ym === currLocalYm;
       const daysPassed = isCurrMonth ? today.getDate() : 30;
       const avgDaily = alloc / Math.max(daysPassed, 1);
       document.getElementById('dashRunRate').textContent =
@@ -574,25 +587,25 @@
         ? catEntries.map(([cat, amt], i) => {
             const pct = alloc > 0 ? ((amt / alloc) * 100).toFixed(1) : 0;
             const width = Math.max((amt / maxCat) * 100, 4);
-            const col = PASTEL_PALETTE[i % PASTEL_PALETTE.length];
+            const col = DARK_CHART_PALETTE[i % DARK_CHART_PALETTE.length];
             return `
               <div style="margin-bottom:8px;">
                 <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-bottom:2px;">
                   <span>${cat}</span>
-                  <span><strong>${formatINR(amt)}</strong> <span style="color:var(--olive);">(${pct}%)</span></span>
+                  <span><strong>${formatINR(amt)}</strong> <span style="color:var(--muted);">(${pct}%)</span></span>
                 </div>
                 <div style="background:var(--bg); border-radius:6px; height:10px; overflow:hidden;">
                   <div style="width:${width}%; height:100%; background:${col}; border-radius:6px;"></div>
                 </div>
               </div>`;
           }).join('')
-        : '<p style="font-size:0.8rem; color:var(--olive);">No expenses in this month.</p>';
+        : '<p style="font-size:0.8rem; color:var(--muted);">No expenses in this month.</p>';
 
       const catPrev = groupSum(prevRows.filter(e => e.debit > 0), e => e.category, 'debit');
       const allCats = [...new Set([...Object.keys(catCurr), ...Object.keys(catPrev)])];
       document.getElementById('catMomTable').innerHTML = allCats.length
         ? `<table style="width:100%; border-collapse:collapse;">
-            <tr style="border-bottom:1px solid var(--border); color:var(--olive); text-align:left;">
+            <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
               <th style="padding:4px 0;">Category</th><th style="text-align:right;">${ym.slice(5)}</th><th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>
             </tr>
             ${allCats.map(c => {
@@ -600,12 +613,12 @@
               return `<tr style="border-bottom:1px solid var(--bg);">
                 <td style="padding:5px 0;">${c}</td>
                 <td style="text-align:right;">${formatINR(cv)}</td>
-                <td style="text-align:right; color:var(--olive);">${formatINR(pv)}</td>
+                <td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td>
                 <td style="text-align:right;">${renderDelta(cv, pv)}</td>
               </tr>`;
             }).join('')}
           </table>`
-        : '<p style="color:var(--olive);">No data to compare.</p>';
+        : '<p style="color:var(--muted);">No data to compare.</p>';
 
       const vKey = e => (e.notes || e.mode || 'Other').trim();
       const vCurr = groupSum(currRows.filter(e => e.debit > 0), vKey, 'debit');
@@ -613,7 +626,7 @@
       const topVendors = Object.entries(vCurr).sort((a, b) => b[1] - a[1]).slice(0, 10);
       document.getElementById('vendorMomTable').innerHTML = topVendors.length
         ? `<table style="width:100%; border-collapse:collapse;">
-            <tr style="border-bottom:1px solid var(--border); color:var(--olive); text-align:left;">
+            <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
               <th style="padding:4px 0;">Vendor</th><th style="text-align:right;">${ym.slice(5)}</th><th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>
             </tr>
             ${topVendors.map(([v, cv]) => {
@@ -621,12 +634,12 @@
               return `<tr style="border-bottom:1px solid var(--bg);">
                 <td style="padding:5px 0;">${v}</td>
                 <td style="text-align:right;">${formatINR(cv)}</td>
-                <td style="text-align:right; color:var(--olive);">${formatINR(pv)}</td>
+                <td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td>
                 <td style="text-align:right;">${renderDelta(cv, pv)}</td>
               </tr>`;
             }).join('')}
           </table>`
-        : '<p style="color:var(--olive);">No vendor spends logged.</p>';
+        : '<p style="color:var(--muted);">No vendor spends logged.</p>';
 
       const subs = currRows.filter(e => e.category === 'Subscriptions' && e.debit > 0);
       const subGrouped = Object.entries(groupSum(subs, vKey, 'debit')).sort((a, b) => b[1] - a[1]);
@@ -637,20 +650,20 @@
               <span>${name}</span>
               <strong>${formatINR(amt)}</strong>
             </div>`).join('') +
-            `<div style="display:flex; justify-content:space-between; padding-top:6px; color:var(--olive); font-weight:600;">
+            `<div style="display:flex; justify-content:space-between; padding-top:6px; color:var(--muted); font-weight:600;">
               <span>Total Subscriptions</span><span>${formatINR(subTotal)}</span>
             </div>`
-        : '<p style="color:var(--olive);">Tag entries under "Subscriptions" to track each one here.</p>';
+        : '<p style="color:var(--muted);">Tag entries under "Subscriptions" to track each one here.</p>';
 
       const modeGrouped = Object.entries(groupSum(currRows.filter(e => e.debit > 0), e => e.mode, 'debit')).sort((a, b) => b[1] - a[1]);
       document.getElementById('modeSplit').innerHTML = modeGrouped.length
         ? modeGrouped.map(([m, a]) => `<div style="display:flex; justify-content:space-between; margin-bottom:4px;"><span>${m}</span><strong>${formatINR(a)}</strong></div>`).join('')
-        : '<p style="color:var(--olive);">—</p>';
+        : '<p style="color:var(--muted);">—</p>';
 
       const top5 = currRows.filter(e => e.debit > 0).sort((a, b) => b.debit - a.debit).slice(0, 5);
       document.getElementById('topSpends').innerHTML = top5.length
         ? top5.map(e => `<div style="display:flex; justify-content:space-between; margin-bottom:4px;"><span>${(e.notes || e.category).slice(0, 14)}</span><strong>${formatINR(e.debit)}</strong></div>`).join('')
-        : '<p style="color:var(--olive);">—</p>';
+        : '<p style="color:var(--muted);">—</p>';
     }
 
     // --- Manual Entry Submit ---
@@ -690,7 +703,7 @@
         render();
         btn.disabled = false;
         document.getElementById('expenseForm').reset();
-        document.getElementById('date').valueAsDate = new Date();
+        setTodayLocal();
         toggleCustomCategory();
         document.getElementById('status').textContent = 'Encrypted & saved!';
         setTimeout(() => (document.getElementById('status').textContent = ''), 2500);
@@ -721,10 +734,12 @@
       const reader = new FileReader();
       reader.onload = (e) => {
         const lines = e.target.result.split(/\r?\n/).filter(l => l.trim());
+        const d = new Date();
+        const todayLocal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         stagedRows = lines.slice(1).map((line, i) => {
           const [date, debit, credit, notes, ref] = line.split(',').map(s => (s || '').trim());
           const item = {
-            date: date || new Date().toISOString().slice(0, 10),
+            date: date || todayLocal,
             debit: parseFloat(debit) || 0,
             credit: parseFloat(credit) || 0,
             category: 'Other',
@@ -787,11 +802,13 @@
       const rows = decryptedEntries.map(e =>
         [e.date, e.debit, e.credit, e.category, e.mode, `"${(e.notes || '').replace(/"/g, '""')}"`, e.type, e.source, e.ref].join(',')
       );
+      const d = new Date();
+      const todayLocal = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const blob = new Blob([headers.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${currentUser.toLowerCase()}_expenses_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `${currentUser.toLowerCase()}_expenses_${todayLocal}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     }
