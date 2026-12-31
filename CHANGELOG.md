@@ -1,6 +1,22 @@
 # Changelog
 
 All notable changes to the Expense Tracker (`index.html` / `Code.gs`) are documented here, newest first.
+## [2027-01-01] — Expandable Bank Balance Drill-Down & Input Fixes
+
+**Files updated:** `index.html` (no changes to `Code.gs`)
+
+### Added
+- Tap-to-expand breakdown inside the `Bank Balances` Dashboard card showing `Open` / `Period` (or `Activity`) / `Close` reconciliation, all contributing entries with `Opening`, `Prior`, and `legacy CC` tags, and a notice when entries fall outside the active period.
+- Tapping an entry in the expanded bank drawer (or its `Edit` pill) opens it in `Quick Entry` and returns straight back to the expanded bank row on save, delete, or cancel with a short confirmation banner.
+
+### Changed
+- Respected `Private Mode` inside the expanded bank drawer (amounts masked as `₹••••` with `+`/`-` signs suppressed).
+- Deduplicated bank names case-insensitively and trimmed whitespace across `getKnownBanks()`, `ensureBank()`, and `startEdit()`.
+- Switched `Recent Entries` and bank drawer edit handlers to `data-ref` / `data-bank` attributes to avoid inline quote-escaping issues.
+
+### Fixed
+- Replaced naive `line.split(',')` CSV parsing with quote-aware splitting (`splitCsvLine`) and comma/rupee-safe amount parsing (`parseCsvAmount`) so formatted CSV numbers are not truncated.
+- Consolidated the fallback `else` branch in `computeBalances()` into a single signed `netDelta` call per entry.
 
 ## [2026-12-31] — Type-Specific Categories & Quiet Giving Handling
 
