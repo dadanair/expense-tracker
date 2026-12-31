@@ -138,6 +138,46 @@
     .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .insight-box { background: var(--bg); padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 0.79rem; line-height: 1.45; }
 
+    /* Expandable Bank Balance Drill-Down */
+    .bank-row { cursor: pointer; transition: background 0.12s; }
+    .bank-row:hover { background: var(--bg); }
+    .bank-chevron { display: inline-block; width: 12px; font-size: 0.7rem; color: var(--muted); margin-right: 2px; }
+    .bank-detail-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; margin: 4px 0 8px 0;
+    }
+    .bank-recon {
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px;
+      font-size: 0.69rem; color: var(--muted); padding-bottom: 6px; margin-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .bank-entry-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 6px 4px; border-bottom: 1px solid var(--border); cursor: pointer;
+      border-radius: 6px; transition: background 0.12s;
+    }
+    .bank-entry-row:last-of-type { border-bottom: none; }
+    .bank-entry-row:hover { background: var(--surface); }
+    .bank-entry-left { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+    .bank-entry-title { font-size: 0.74rem; color: var(--navy); }
+    .bank-entry-meta { font-size: 0.66rem; color: var(--muted); margin-top: 1px; }
+    .bank-entry-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+    .bank-entry-amt { font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+    .edit-mini-pill {
+      font-size: 0.61rem; font-weight: 600; padding: 1px 6px; border-radius: 4px;
+      background: var(--lavender); color: var(--navy);
+    }
+    .bank-tag-pill {
+      display: inline-block; font-size: 0.6rem; font-weight: 600; padding: 0 5px;
+      border-radius: 4px; background: var(--surface); color: var(--muted);
+      border: 1px solid var(--border); margin-left: 3px; vertical-align: middle;
+    }
+    .bank-toast {
+      font-size: 0.74rem; font-weight: 600; color: var(--green);
+      background: rgba(5, 150, 105, 0.12); border-radius: 6px;
+      padding: 5px 8px; margin-bottom: 8px; text-align: center;
+    }
+
     /* Lightweight 6-Month Bar Chart */
     .rag-legend {
       display: flex; justify-content: center; gap: 12px; font-size: 0.7rem;
@@ -393,12 +433,14 @@
         <div id="trendChart"></div>
       </div>
 
-      <!-- Bank Balances -->
+      <!-- Bank Balances (Tap any bank to expand & edit entries) -->
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:2px;">
           <h3 style="font-size:0.9rem; color:var(--muted);">Bank Balances</h3>
           <span id="totalBankBal" style="font-size:1.05rem; font-weight:700;">₹0</span>
         </div>
+        <div style="font-size:0.68rem; color:var(--muted); margin-bottom:8px;">Tap any bank to view or edit entries</div>
+        <div id="bankActionToast" class="bank-toast hidden"></div>
         <div id="bankBalTable" style="font-size:0.78rem;"></div>
       </div>
 
@@ -641,6 +683,9 @@
     let stagedRows = [];
     let editingRef = null;
     let lastCategoryType = null;
+    let expandedBanks = new Set();
+    let returnToDashboard = false;
+    let bankToastTimer = null;
 
     const enc = new TextEncoder();
     const dec = new TextDecoder();
@@ -673,6 +718,26 @@
         sel.value = cats[0];
       }
       toggleCustomCategory();
+    }
+
+    function showBankToast(msg) {
+      const el = document.getElementById('bankActionToast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      if (bankToastTimer) clearTimeout(bankToastTimer);
+      bankToastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+        el.textContent = '';
+      }, 2600);
+    }
+
+    function toggleBankDetail(bankName) {
+      const key = String(bankName || '').trim().toLowerCase();
+      if (!key) return;
+      if (expandedBanks.has(key)) expandedBanks.delete(key);
+      else expandedBanks.add(key);
+      renderDashboard();
     }
 
     function syncPrivacyBtn() {
@@ -714,16 +779,19 @@
     }
 
     function getKnownBanks() {
-      const set = new Set(DEFAULT_BANKS);
+      const map = new Map();
+      const addBank = (name) => {
+        const clean = String(name || '').trim();
+        if (!clean || INV_OPTIONS.includes(clean) || clean === CC_OPEN_CAT || clean === 'Other') return;
+        const key = clean.toLowerCase();
+        if (!map.has(key)) map.set(key, clean);
+      };
+      DEFAULT_BANKS.forEach(addBank);
       for (const e of decryptedEntries) {
-        if (e.account && !INV_OPTIONS.includes(e.account) && e.account !== CC_OPEN_CAT && e.account !== 'Other') {
-          set.add(e.account.trim());
-        }
-        if (e.type === 'Self Transfer' && e.toAccount && !INV_OPTIONS.includes(e.toAccount) && e.toAccount !== 'Other') {
-          set.add(e.toAccount.trim());
-        }
+        addBank(e.account);
+        if (e.type === 'Self Transfer') addBank(e.toAccount);
       }
-      return Array.from(set);
+      return Array.from(map.values());
     }
 
     function getKnownBrokers() {
@@ -1225,6 +1293,8 @@
 
         vaultCryptoKey = derivedKey;
         decryptedEntries = decoded;
+        expandedBanks.clear();
+        returnToDashboard = false;
         privacyMode = true; // Always start with sensitive numbers hidden
         syncPrivacyBtn();
         populateBankDropdowns();
@@ -1250,9 +1320,11 @@
       vaultCryptoKey = null;
       decryptedEntries = [];
       stagedRows = [];
+      expandedBanks.clear();
+      returnToDashboard = false;
       privacyMode = true;
       syncPrivacyBtn();
-      cancelEdit();
+      cancelEdit(true);
       document.getElementById('passphraseInput').value = '';
       document.getElementById('activeUserBadge').textContent = '';
       document.getElementById('appView').classList.add('hidden');
@@ -1263,6 +1335,7 @@
 
     // --- Navigation & Formatting ---
     function switchTab(tab, btn) {
+      if (tab !== 'entry') returnToDashboard = false;
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       if (btn) btn.classList.add('active');
       document.getElementById('expenseForm').classList.toggle('hidden', tab !== 'entry');
@@ -1364,9 +1437,8 @@
               if (e.debit > 0) amtHtml += `<div class="red-val">-${formatINR(e.debit)}</div>`;
               if (e.credit > 0) amtHtml += `<div class="green-val">+${formatINR(e.credit)}</div>`;
             }
-            const safeRef = String(e.ref || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             return `
-              <div class="tx-item" onclick="startEdit('${safeRef}')">
+              <div class="tx-item" data-ref="${escHtml(e.ref)}" onclick="startEdit(this.dataset.ref)">
                 <div>
                   <div><span class="badge">${escHtml(e.category || e.type)}</span> ${escHtml(e.notes || acctStr)}</div>
                   <div class="tx-meta">${escHtml(e.date)} • ${escHtml(acctStr)} • ${escHtml(e.type)}${e.holdingTerm ? ` • ${escHtml(e.holdingTerm)}` : ''}</div>
@@ -1380,12 +1452,15 @@
     }
 
     // --- Edit & Delete Entries ---
-    function startEdit(ref) {
+    function startEdit(ref, opts = {}) {
       const entry = decryptedEntries.find(e => e.ref === ref);
       if (!entry) return;
 
       editingRef = ref;
+      returnToDashboard = Boolean(opts && opts.fromDashboard);
       switchTab('entry', document.getElementById('tabEntryBtn'));
+      // switchTab resets returnToDashboard for non-entry tabs; restore it right after
+      returnToDashboard = Boolean(opts && opts.fromDashboard);
 
       document.getElementById('date').value = entry.date || getLocalToday();
       document.getElementById('type').value = entry.type || 'Expense';
@@ -1428,8 +1503,9 @@
 
       if (!document.getElementById('accountFieldWrap').classList.contains('hidden')) {
         const accSel = document.getElementById('account');
-        if ([...accSel.options].some(o => o.value === entry.account)) {
-          accSel.value = entry.account;
+        const matchAcc = [...accSel.options].find(o => o.value.toLowerCase() === (entry.account || '').trim().toLowerCase());
+        if (matchAcc) {
+          accSel.value = matchAcc.value;
           toggleCustomAccount(false);
         } else if (entry.account) {
           accSel.value = 'Other';
@@ -1440,8 +1516,9 @@
 
       if (entry.toAccount) {
         const toSel = document.getElementById('toAccount');
-        if ([...toSel.options].some(o => o.value === entry.toAccount)) {
-          toSel.value = entry.toAccount;
+        const matchTo = [...toSel.options].find(o => o.value.toLowerCase() === (entry.toAccount || '').trim().toLowerCase());
+        if (matchTo) {
+          toSel.value = matchTo.value;
         }
       }
 
@@ -1459,8 +1536,11 @@
 
       if (!document.getElementById('cardWrap').classList.contains('hidden')) {
         const cardSel = document.getElementById('card');
-        if (entry.card && [...cardSel.options].some(o => o.value === entry.card)) {
-          cardSel.value = entry.card;
+        const matchCard = entry.card
+          ? [...cardSel.options].find(o => o.value.toLowerCase() === entry.card.trim().toLowerCase())
+          : null;
+        if (matchCard) {
+          cardSel.value = matchCard.value;
           toggleCustomCard(false);
         } else if (entry.card) {
           cardSel.value = 'Other';
@@ -1472,12 +1552,20 @@
       document.getElementById('notes').value = entry.notes || '';
       document.getElementById('submitBtn').textContent = 'Update Entry';
       document.getElementById('editActionsWrap').classList.remove('hidden');
-      setStatus('status', 'Editing entry — save to overwrite or delete below.', 'muted');
+      setStatus(
+        'status',
+        returnToDashboard
+          ? 'Editing from Bank Balances — save, delete, or cancel to return.'
+          : 'Editing entry — save to overwrite or delete below.',
+        'muted'
+      );
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function cancelEdit() {
+    function cancelEdit(silent = false) {
+      const shouldReturn = !silent && returnToDashboard;
       editingRef = null;
+      returnToDashboard = false;
       document.getElementById('expenseForm').reset();
       setTodayLocal();
       toggleCustomAccount(false);
@@ -1487,23 +1575,33 @@
       document.getElementById('submitBtn').textContent = 'Encrypt & Save';
       document.getElementById('editActionsWrap').classList.add('hidden');
       setStatus('status', '', 'muted');
+      if (shouldReturn) {
+        switchTab('dashboard', document.getElementById('tabDashBtn'));
+      }
     }
 
     async function deleteEntry(ref) {
       if (!ref || !confirm('Delete this entry permanently?')) return;
+      const shouldReturn = returnToDashboard;
       setStatus('status', 'Deleting entry...', 'muted');
       try {
         await deleteEncryptedOnServer(ref);
         decryptedEntries = decryptedEntries.filter(e => e.ref !== ref);
-        cancelEdit();
+        cancelEdit(true);
         populateBankDropdowns();
         render();
-        if (!document.getElementById('dashboardView').classList.contains('hidden')) {
+        if (shouldReturn) {
+          switchTab('dashboard', document.getElementById('tabDashBtn'));
+          showBankToast('Entry deleted.');
+        } else if (!document.getElementById('dashboardView').classList.contains('hidden')) {
           populateYearAndPeriod(false);
           renderDashboard();
+          setStatus('status', 'Entry deleted.', 'green');
+          setTimeout(() => setStatus('status', '', 'muted'), 2000);
+        } else {
+          setStatus('status', 'Entry deleted.', 'green');
+          setTimeout(() => setStatus('status', '', 'muted'), 2000);
         }
-        setStatus('status', 'Entry deleted.', 'green');
-        setTimeout(() => setStatus('status', '', 'muted'), 2000);
       } catch (err) {
         setStatus('status', 'Error: ' + err.message, 'red');
       }
@@ -1722,6 +1820,7 @@
 
     function computeBalances(spec) {
       const banks = {};
+      const bankCanonical = new Map();
       const cards = {};
       const cardCanonical = new Map();
       const ccChargeBreakdown = { expense: 0, reimb: 0, investment: 0 };
@@ -1730,9 +1829,13 @@
       const reimb = { periodSpent: 0, periodRec: 0, allSpent: 0, allRec: 0 };
 
       const ensureBank = (name) => {
-        if (!name || INV_OPTIONS.includes(name) || name === CC_OPEN_CAT) return null;
-        if (!banks[name]) banks[name] = { open: 0, close: 0 };
-        return banks[name];
+        const clean = (name || '').trim();
+        if (!clean || INV_OPTIONS.includes(clean) || clean === CC_OPEN_CAT) return null;
+        const key = clean.toLowerCase();
+        if (!bankCanonical.has(key)) bankCanonical.set(key, clean);
+        const label = bankCanonical.get(key);
+        if (!banks[label]) banks[label] = { open: 0, close: 0, entries: [], outOfPeriodCount: 0 };
+        return banks[label];
       };
 
       const ensureCard = (name) => {
@@ -1821,18 +1924,23 @@
           if (isInPeriod) reimb.periodRec += amt;
         }
 
-        const applyBankDelta = (bankName, delta, isOpeningRow) => {
+        const applyBankDelta = (bankName, delta, isOpeningRow, entryObj) => {
           const b = ensureBank(bankName);
           if (!b) return;
           if (spec.isAll) {
             if (isOpeningRow) b.open += delta;
             b.close += delta;
+            b.entries.push({ entry: entryObj, delta, isOpeningRow, bucket: 'period' });
           } else {
             if (isBefore || (isInPeriod && isOpeningRow)) {
               b.open += delta;
               b.close += delta;
+              b.entries.push({ entry: entryObj, delta, isOpeningRow, bucket: isBefore ? 'prior' : 'period' });
             } else if (isInPeriod) {
               b.close += delta;
+              b.entries.push({ entry: entryObj, delta, isOpeningRow, bucket: 'period' });
+            } else {
+              b.outOfPeriodCount += 1;
             }
           }
         };
@@ -1853,19 +1961,19 @@
               }
             }
           }
-          applyBankDelta(acc, -amt, false);
+          applyBankDelta(acc, -amt, false, e);
         } else if (e.type === 'Opening Balance') {
-          applyBankDelta(acc, amt, true);
+          applyBankDelta(acc, amt, true, e);
         } else if (e.type === 'Income' || e.type === 'Reimbursement Received' || e.type === 'Investment Redemption') {
-          applyBankDelta(acc, Number(e.credit || amt), false);
+          applyBankDelta(acc, Number(e.credit || amt), false, e);
         } else if (e.type === 'Self Transfer') {
-          applyBankDelta(acc, -amt, false);
-          if (e.toAccount) applyBankDelta(e.toAccount, amt, false);
+          applyBankDelta(acc, -amt, false, e);
+          if (e.toAccount) applyBankDelta(e.toAccount, amt, false, e);
         } else if (e.type === 'Investment' || e.type === 'Reimbursable Expense') {
-          applyBankDelta(acc, -amt, false);
+          applyBankDelta(acc, -amt, false, e);
         } else {
-          applyBankDelta(acc, -Number(e.debit || 0), false);
-          if (e.credit > 0) applyBankDelta(acc, Number(e.credit || 0), false);
+          const netDelta = Number(e.credit || 0) - Number(e.debit || 0);
+          applyBankDelta(acc, netDelta, false, e);
         }
       }
 
@@ -2006,6 +2114,77 @@
         : '<p style="font-size:0.8rem; color:var(--muted);">Log income & expenses to view your 6-month trend graph.</p>';
     }
 
+    function renderBankDrawerHtml(bankName, b, spec) {
+      const netPeriod = b.close - b.open;
+      const periodSign = (!privacyMode && netPeriod >= 0) ? '+' : '';
+      const periodCls = privacyMode ? '' : (netPeriod < 0 ? 'red-val' : (netPeriod > 0 ? 'green-val' : ''));
+      const sorted = b.entries
+        .slice()
+        .reverse()
+        .sort((x, y) => (y.entry.date || '').localeCompare(x.entry.date || ''));
+
+      const rowsHtml = sorted.length
+        ? sorted.map(item => {
+            const e = item.entry;
+            const isPos = item.delta >= 0;
+            const signStr = privacyMode ? '' : (isPos ? '+' : '');
+            const deltaCls = privacyMode ? '' : (isPos ? 'green-val' : 'red-val');
+
+            let labelDetail = e.category || e.type;
+            if (e.type === 'Self Transfer') {
+              labelDetail = item.delta < 0 ? `To ${e.toAccount || 'Bank'}` : `From ${e.account || 'Bank'}`;
+            } else if (e.type === 'Card Settlement' && e.card) {
+              labelDetail = `To ${e.card}`;
+            } else if (e.type === 'Investment' && e.toAccount) {
+              labelDetail = `${e.toAccount}${e.broker ? ` (${e.broker})` : ''}`;
+            } else if (e.type === 'Investment Redemption' && e.toAccount) {
+              labelDetail = `From ${e.toAccount}${e.broker ? ` (${e.broker})` : ''}`;
+            }
+
+            const titleText = (e.notes || '').trim() || labelDetail;
+            const showDetailInMeta = Boolean((e.notes || '').trim()) && labelDetail !== e.type;
+            const legacyCcTag = (e.type === 'Expense' && e.mode === 'Credit Card' && !String(e.card || '').trim())
+              ? '<span class="bank-tag-pill">legacy CC</span>'
+              : '';
+            const bucketTag = item.isOpeningRow
+              ? '<span class="bank-tag-pill">Opening</span>'
+              : (item.bucket === 'prior' ? '<span class="bank-tag-pill">Prior</span>' : '');
+
+            return `
+              <div class="bank-entry-row" role="button" tabindex="0"
+                   data-ref="${escHtml(e.ref)}"
+                   onclick="startEdit(this.dataset.ref, { fromDashboard: true })"
+                   onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();startEdit(this.dataset.ref,{fromDashboard:true});}">
+                <div class="bank-entry-left">
+                  <div class="bank-entry-title">${escHtml(titleText)}${bucketTag}${legacyCcTag}</div>
+                  <div class="bank-entry-meta">${escHtml(e.date || 'No date')} • ${escHtml(e.type)}${showDetailInMeta ? ` • ${escHtml(labelDetail)}` : ''}</div>
+                </div>
+                <div class="bank-entry-right">
+                  <div class="bank-entry-amt ${deltaCls}">${signStr}${formatINR(item.delta)}</div>
+                  <span class="edit-mini-pill">Edit</span>
+                </div>
+              </div>`;
+          }).join('')
+        : `<p style="font-size:0.74rem; color:var(--muted); padding:4px 0;">No entries affecting ${escHtml(bankName)} in ${escHtml(spec.label)}.</p>`;
+
+      const outNote = b.outOfPeriodCount > 0
+        ? `<div style="font-size:0.67rem; color:var(--muted); margin-top:6px; padding-top:5px; border-top:1px dashed var(--border);">
+            ${b.outOfPeriodCount} ${b.outOfPeriodCount === 1 ? 'entry' : 'entries'} outside ${escHtml(spec.label)} (switch to <strong>All Time</strong> to inspect).
+          </div>`
+        : '';
+
+      return `
+        <div class="bank-detail-box">
+          <div class="bank-recon">
+            <span>Open: <strong>${formatINR(b.open)}</strong></span>
+            <span>${spec.isAll ? 'Activity' : 'Period'}: <strong class="${periodCls}">${periodSign}${formatINR(netPeriod)}</strong></span>
+            <span>Close: <strong>${formatINR(b.close)}</strong></span>
+          </div>
+          ${rowsHtml}
+          ${outNote}
+        </div>`;
+    }
+
     function renderDashboard() {
       const spec = getActivePeriodSpec();
       const isMultiMonth = !spec.isSingleMonth;
@@ -2029,12 +2208,20 @@
               <th style="text-align:right;">Opening</th>
               <th style="text-align:right;">Closing</th>
             </tr>
-            ${bankEntries.map(([name, b]) => `
-              <tr style="border-bottom:1px solid var(--bg);">
-                <td style="padding:5px 0;">${escHtml(name)}</td>
-                <td style="text-align:right; color:var(--muted);">${formatINR(b.open)}</td>
-                <td style="text-align:right; font-weight:600;" class="${b.close < 0 ? 'red-val' : 'green-val'}">${formatINR(b.close)}</td>
-              </tr>`).join('')}
+            ${bankEntries.map(([name, b]) => {
+              const isOpen = expandedBanks.has(name.toLowerCase());
+              return `
+                <tr class="bank-row" role="button" tabindex="0" aria-expanded="${isOpen}"
+                    data-bank="${escHtml(name)}"
+                    onclick="toggleBankDetail(this.dataset.bank)"
+                    onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBankDetail(this.dataset.bank);}"
+                    style="border-bottom:1px solid var(--bg);">
+                  <td style="padding:6px 0;"><span class="bank-chevron">${isOpen ? '▾' : '▸'}</span>${escHtml(name)}</td>
+                  <td style="text-align:right; color:var(--muted);">${formatINR(b.open)}</td>
+                  <td style="text-align:right; font-weight:600;" class="${b.close < 0 ? 'red-val' : 'green-val'}">${formatINR(b.close)}</td>
+                </tr>
+                ${isOpen ? `<tr><td colspan="3" style="padding:0;">${renderBankDrawerHtml(name, b, spec)}</td></tr>` : ''}`;
+            }).join('')}
           </table>`
         : '<p style="color:var(--muted);">Log an Opening Balance or transaction to see bank balances.</p>';
 
@@ -2472,6 +2659,7 @@
       if (type === 'Income' && finalMode === 'Credit Card') finalMode = 'UPI / GPay';
 
       const isUpdate = Boolean(editingRef);
+      const shouldReturn = isUpdate && returnToDashboard;
       const entry = {
         date: document.getElementById('date').value,
         debit,
@@ -2500,10 +2688,16 @@
           await updateEncryptedOnServer(entry.ref, payload);
           const idx = decryptedEntries.findIndex(e => e.ref === entry.ref);
           if (idx !== -1) decryptedEntries[idx] = entry;
-          cancelEdit();
+          cancelEdit(true);
           populateBankDropdowns();
           render();
-          setStatus('status', 'Entry updated!', 'green');
+          if (shouldReturn) {
+            switchTab('dashboard', document.getElementById('tabDashBtn'));
+            showBankToast('Entry updated.');
+          } else {
+            setStatus('status', 'Entry updated!', 'green');
+            setTimeout(() => setStatus('status', '', 'muted'), 2500);
+          }
         } else {
           await saveEncryptedToServer([{ id: entry.ref, payload }]);
           decryptedEntries.push(entry);
@@ -2516,9 +2710,9 @@
           toggleCustomCard(false);
           syncFormByType();
           setStatus('status', 'Encrypted & saved!', 'green');
+          setTimeout(() => setStatus('status', '', 'muted'), 2500);
         }
         btn.disabled = false;
-        setTimeout(() => setStatus('status', '', 'muted'), 2500);
       } catch (err) {
         btn.disabled = false;
         setStatus('status', 'Error: ' + err.message, 'red');
@@ -2568,6 +2762,34 @@
       const m3 = str.match(/\b(\d{4}-\d{2}-\d{2})\b/);
       if (m3) return m3[1];
       return '';
+    }
+
+    function splitCsvLine(line) {
+      const cols = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          cols.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      cols.push(cur.trim());
+      return cols;
+    }
+
+    function parseCsvAmount(val) {
+      return parseFloat(String(val || '').replace(/[₹,\s]/g, '')) || 0;
     }
 
     async function parseGPayPDF(file, bank) {
@@ -2670,9 +2892,9 @@
         const lines = e.target.result.split(/\r?\n/).filter(l => l.trim());
         const todayLocal = getLocalToday();
         stagedRows = lines.slice(1).map((line, i) => {
-          const [date, debit, credit, notes, ref] = line.split(',').map(s => (s || '').trim());
-          const dVal = parseFloat(debit) || 0;
-          const cVal = parseFloat(credit) || 0;
+          const [date, debit, credit, notes, ref] = splitCsvLine(line);
+          const dVal = parseCsvAmount(debit);
+          const cVal = parseCsvAmount(credit);
           const item = {
             date: date || todayLocal,
             debit: dVal,
