@@ -64,6 +64,7 @@
     input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
 
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-1 { display: grid; grid-template-columns: 1fr; gap: 10px; }
     .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
     .card-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
     .card-value { font-size: 1.3rem; font-weight: 700; }
@@ -252,7 +253,7 @@
         </select>
       </div>
 
-      <div class="row-2">
+      <div id="amountAccRow" class="row-2">
         <div>
           <label for="amount" id="amountLabel">
             Amount (₹) — <span class="red-val">Debit from account</span>
@@ -266,7 +267,7 @@
         </div>
       </div>
 
-      <!-- Shown ONLY for Credit Card Expense, Card Settlement, or Credit Card Opening Balance -->
+      <!-- Shown when Payment Mode = Credit Card (Expense / Reimbursable / Investment), Card Settlement, or Credit Card Opening Balance -->
       <div id="cardWrap" class="hidden">
         <label for="card" id="cardLabel">Credit Card</label>
         <select id="card" onchange="toggleCustomCard(true)"></select>
@@ -302,7 +303,7 @@
       </div>
 
       <div id="catModeRow" class="row-2">
-        <div>
+        <div id="categoryWrap">
           <label for="category">Category</label>
           <select id="category" onchange="toggleCustomCategory()">
             <option value="Food & Dining">Food & Dining</option>
@@ -323,7 +324,7 @@
             style="background:var(--disabled-bg); color:var(--muted); cursor:not-allowed; margin-top:-4px;"
           />
         </div>
-        <div>
+        <div id="modeWrap">
           <label for="mode">Payment Mode</label>
           <select id="mode" onchange="syncPaymentMode()">
             <option value="UPI / GPay">UPI / GPay</option>
@@ -618,6 +619,7 @@
     const DEFAULT_BANKS = ['Cash / Wallet'];
     const INV_OPTIONS = ['Mutual Funds', 'Stocks', 'FD / Debt / PF'];
     const CC_OPEN_CAT = 'Credit Card / Bill Due';
+    const CC_ELIGIBLE_TYPES = ['Expense', 'Reimbursable Expense', 'Investment'];
     const EQUITY_ASSETS = ['Mutual Funds', 'Stocks'];
     const NEEDS_CATS = ['Groceries', 'Bills & Utilities', 'Commute & Fuel', 'Family & Kids'];
     const STANDARD_CATS = [
@@ -647,6 +649,15 @@
 
     const enc = new TextEncoder();
     const dec = new TextDecoder();
+
+    function escHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     function syncPrivacyBtn() {
       const btn = document.getElementById('privacyBtn');
@@ -710,13 +721,15 @@
     }
 
     function getKnownCards() {
-      const set = new Set();
+      const map = new Map();
       for (const e of decryptedEntries) {
         if (e.card && e.card !== 'Other') {
-          set.add(e.card.trim());
+          const clean = e.card.trim();
+          const key = clean.toLowerCase();
+          if (clean && !map.has(key)) map.set(key, clean);
         }
       }
-      return Array.from(set);
+      return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
     }
 
     function populateBrokerDropdown() {
@@ -724,7 +737,7 @@
       const sel = document.getElementById('broker');
       const prev = sel.value;
       sel.innerHTML =
-        brokers.map(b => `<option value="${b}">${b}</option>`).join('') +
+        brokers.map(b => `<option value="${escHtml(b)}">${escHtml(b)}</option>`).join('') +
         `<option value="Other">+ Add New Broker / Platform...</option>`;
       if (prev && [...brokers, 'Other'].includes(prev)) {
         sel.value = prev;
@@ -739,7 +752,7 @@
       const sel = document.getElementById('card');
       const prev = sel.value;
       sel.innerHTML =
-        cards.map(c => `<option value="${c}">${c}</option>`).join('') +
+        cards.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('') +
         `<option value="Other">+ Add New Credit Card...</option>`;
       if (prev && [...cards, 'Other'].includes(prev)) {
         sel.value = prev;
@@ -755,7 +768,7 @@
       const accSel = document.getElementById('account');
       const prevAcc = accSel.value;
       accSel.innerHTML =
-        banks.map(b => `<option value="${b}">${b}</option>`).join('') +
+        banks.map(b => `<option value="${escHtml(b)}">${escHtml(b)}</option>`).join('') +
         `<option value="Other">+ Add New Bank / Institution...</option>`;
       if (prevAcc && [...banks, 'Other'].includes(prevAcc)) {
         accSel.value = prevAcc;
@@ -763,7 +776,7 @@
 
       const csvSel = document.getElementById('csvAccount');
       const prevCsv = csvSel.value;
-      csvSel.innerHTML = banks.map(b => `<option value="${b}">${b}</option>`).join('');
+      csvSel.innerHTML = banks.map(b => `<option value="${escHtml(b)}">${escHtml(b)}</option>`).join('');
       if (prevCsv && banks.includes(prevCsv)) {
         csvSel.value = prevCsv;
       }
@@ -814,10 +827,14 @@
       setStatus('unlockStatus', 'Saved API token cleared. Enter the new token above.', 'muted');
     }
 
+    function setAmountRowCols(hasAccountField) {
+      document.getElementById('amountAccRow').className = hasAccountField ? 'row-2' : 'row-1';
+    }
+
     function toggleCustomCategory() {
       const cat = document.getElementById('category').value;
       const customInput = document.getElementById('customCategory');
-      const isOther = cat === 'Other';
+      const isOther = cat === 'Other' && !document.getElementById('categoryWrap').classList.contains('hidden');
       customInput.disabled = !isOther;
       customInput.required = isOther;
       customInput.style.background = isOther ? 'var(--bg)' : 'var(--disabled-bg)';
@@ -878,17 +895,31 @@
 
     function syncPaymentMode() {
       const type = document.getElementById('type').value;
-      if (type !== 'Expense') return;
+      if (!CC_ELIGIBLE_TYPES.includes(type)) return;
+
       const isCard = document.getElementById('mode').value === 'Credit Card';
       const amtLabel = document.getElementById('amountLabel');
       const accWrap = document.getElementById('accountFieldWrap');
       const cardWrap = document.getElementById('cardWrap');
       const cardLabel = document.getElementById('cardLabel');
 
-      amtLabel.innerHTML = isCard
-        ? 'Amount (₹) — <span class="red-val">Charged to credit card</span>'
-        : 'Amount (₹) — <span class="red-val">Debit from account</span>';
+      if (type === 'Expense') {
+        amtLabel.innerHTML = isCard
+          ? 'Amount (₹) — <span class="red-val">Charged to credit card</span>'
+          : 'Amount (₹) — <span class="red-val">Debit from account</span>';
+      } else if (type === 'Reimbursable Expense') {
+        amtLabel.innerHTML = isCard
+          ? 'Amount (₹) — <span class="amber-val">Work claim on credit card</span>'
+          : 'Amount (₹) — <span class="amber-val">Debit (Work Claim)</span>';
+      } else if (type === 'Investment') {
+        amtLabel.innerHTML = isCard
+          ? 'Amount (₹) — <span class="green-val">Credit Card → Invest</span>'
+          : 'Amount (₹) — <span class="green-val">Debit Bank → Invest</span>';
+      }
+
+      // Completely remove Bank / Account from view when paying via Credit Card
       accWrap.classList.toggle('hidden', isCard);
+      setAmountRowCols(!isCard);
       toggleCustomAccount(false);
 
       cardLabel.textContent = 'Credit Card';
@@ -910,6 +941,7 @@
       if (openCat === 'Bank Account') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Opening Balance</span>';
         accWrap.classList.remove('hidden');
+        setAmountRowCols(true);
         if (accSel.value === 'Cash / Wallet') {
           const banks = getKnownBanks().filter(b => b !== 'Cash / Wallet');
           accSel.value = banks.length ? banks[0] : 'Other';
@@ -920,6 +952,7 @@
       } else if (openCat === CC_OPEN_CAT) {
         amtLabel.innerHTML = 'Bill Due (₹) — <span class="red-val">Opening liability</span>';
         accWrap.classList.add('hidden');
+        setAmountRowCols(false);
         toggleCustomAccount(false);
         cardLabel.textContent = 'Credit Card';
         cardWrap.classList.remove('hidden');
@@ -927,6 +960,7 @@
       } else {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Opening Balance</span>';
         accWrap.classList.add('hidden');
+        setAmountRowCols(false);
         toggleCustomAccount(false);
         cardWrap.classList.add('hidden');
         toggleCustomCard(false);
@@ -944,74 +978,83 @@
       const toWrap = document.getElementById('toAccountWrap');
       const toLabel = document.getElementById('toAccountLabel');
       const toSel = document.getElementById('toAccount');
-      const catRow = document.getElementById('catModeRow');
+      const catModeRow = document.getElementById('catModeRow');
+      const catWrap = document.getElementById('categoryWrap');
+      const modeWrap = document.getElementById('modeWrap');
+      const modeSel = document.getElementById('mode');
+      const ccOpt = modeSel.querySelector('option[value="Credit Card"]');
       const banks = getKnownBanks();
 
       openWrap.classList.toggle('hidden', type !== 'Opening Balance');
       redWrap.classList.toggle('hidden', type !== 'Investment Redemption');
       invAmtInput.required = (type === 'Investment Redemption');
 
+      const showCat = (type === 'Expense' || type === 'Income');
+      const showMode = CC_ELIGIBLE_TYPES.includes(type) || type === 'Income';
+      catWrap.classList.toggle('hidden', !showCat);
+      modeWrap.classList.toggle('hidden', !showMode);
+      catModeRow.classList.toggle('hidden', !showCat && !showMode);
+      catModeRow.className = (!showCat && !showMode) ? 'hidden' : ((showCat && showMode) ? 'row-2' : 'row-1');
+      toggleCustomCategory();
+
+      if (ccOpt) {
+        const allowCc = CC_ELIGIBLE_TYPES.includes(type);
+        ccOpt.disabled = !allowCc;
+        ccOpt.hidden = !allowCc;
+        if (!allowCc && modeSel.value === 'Credit Card') {
+          modeSel.value = 'UPI / GPay';
+        }
+      }
+
       if (type === 'Income') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Credit to account</span>';
         accLabel.textContent = 'To Bank / Account';
         toWrap.classList.add('hidden');
-        catRow.classList.remove('hidden');
       } else if (type === 'Self Transfer') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="accent-val">Transfer (Debit → Credit)</span>';
         accLabel.textContent = 'From Bank';
         toLabel.textContent = 'To Bank';
-        toSel.innerHTML = banks.map(b => `<option value="${b}">${b}</option>`).join('');
+        toSel.innerHTML = banks.map(b => `<option value="${escHtml(b)}">${escHtml(b)}</option>`).join('');
         toSel.value = banks[1] || banks[0];
         toWrap.classList.remove('hidden');
-        catRow.classList.add('hidden');
       } else if (type === 'Investment') {
-        amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Debit Bank → Invest</span>';
         accLabel.textContent = 'From Bank';
         toLabel.textContent = 'Investment Bucket';
-        toSel.innerHTML = INV_OPTIONS.map(i => `<option value="${i}">${i}</option>`).join('');
+        toSel.innerHTML = INV_OPTIONS.map(i => `<option value="${escHtml(i)}">${escHtml(i)}</option>`).join('');
         toWrap.classList.remove('hidden');
-        catRow.classList.add('hidden');
       } else if (type === 'Investment Redemption') {
         amtLabel.innerHTML = 'Redeemed Value (₹) — <span class="green-val">Credit to bank</span>';
         accLabel.textContent = 'Credited To Bank';
         toLabel.textContent = 'From Investment Bucket';
-        toSel.innerHTML = INV_OPTIONS.map(i => `<option value="${i}">${i}</option>`).join('');
+        toSel.innerHTML = INV_OPTIONS.map(i => `<option value="${escHtml(i)}">${escHtml(i)}</option>`).join('');
         toWrap.classList.remove('hidden');
-        catRow.classList.add('hidden');
       } else if (type === 'Reimbursable Expense') {
-        amtLabel.innerHTML = 'Amount (₹) — <span class="amber-val">Debit (Work Claim)</span>';
         accLabel.textContent = 'Paid From Bank';
         toWrap.classList.add('hidden');
-        catRow.classList.add('hidden');
       } else if (type === 'Reimbursement Received') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Credit (Work Payout)</span>';
         accLabel.textContent = 'Credited To Bank';
         toWrap.classList.add('hidden');
-        catRow.classList.add('hidden');
       } else if (type === 'Opening Balance') {
-        amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Opening Balance</span>';
         accLabel.textContent = 'Bank Name';
         toWrap.classList.add('hidden');
-        catRow.classList.add('hidden');
       } else if (type === 'Card Settlement') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="amber-val">Pay card bill from bank</span>';
         accLabel.textContent = 'From Bank';
         toWrap.classList.add('hidden');
-        catRow.classList.add('hidden');
       } else {
-        amtLabel.innerHTML = 'Amount (₹) — <span class="red-val">Debit from account</span>';
         accLabel.textContent = 'Bank / Account';
         toWrap.classList.add('hidden');
-        catRow.classList.remove('hidden');
       }
 
       if (type === 'Opening Balance') {
         syncOpeningCategory();
-      } else if (type === 'Expense') {
+      } else if (CC_ELIGIBLE_TYPES.includes(type)) {
         syncBrokerVisibility();
         syncPaymentMode();
       } else {
         document.getElementById('accountFieldWrap').classList.remove('hidden');
+        setAmountRowCols(true);
         toggleCustomAccount(false);
         const isSettlement = type === 'Card Settlement';
         document.getElementById('cardLabel').textContent = 'To Credit Card';
@@ -1248,6 +1291,7 @@
       document.getElementById('txList').innerHTML = list.length
         ? list.map(e => {
             const brokerTag = e.broker ? ` (${e.broker})` : '';
+            const isCardCharge = CC_ELIGIBLE_TYPES.includes(e.type) && e.mode === 'Credit Card' && e.card;
             let acctStr = e.toAccount
               ? `${e.account || 'Bank'} → ${e.toAccount}${brokerTag}`
               : `${e.account || e.mode}${brokerTag}`;
@@ -1256,6 +1300,9 @@
             if (e.type === 'Self Transfer') {
               amtHtml = `<div class="accent-val">${formatINR(e.debit || e.credit)}</div>`;
             } else if (e.type === 'Investment') {
+              acctStr = isCardCharge
+                ? `${e.card} (CC) → ${e.toAccount}${brokerTag}`
+                : `${e.account || 'Bank'} → ${e.toAccount}${brokerTag}`;
               amtHtml = `<div class="green-val">${formatINR(e.debit || e.credit)}</div>`;
             } else if (e.type === 'Investment Redemption') {
               acctStr = `${e.toAccount || 'Investment'}${brokerTag} → ${e.account || 'Bank'}`;
@@ -1270,21 +1317,22 @@
             } else if (e.type === 'Card Settlement') {
               acctStr = e.card ? `${e.account || 'Bank'} → ${e.card}` : (e.account || 'Bank');
               amtHtml = `<div class="amber-val">${formatINR(e.debit || e.credit)}</div>`;
-            } else if (e.type === 'Expense' && e.mode === 'Credit Card' && e.card) {
+            } else if (e.type === 'Expense' && isCardCharge) {
               acctStr = `${e.card} (CC)`;
               amtHtml = `<div class="red-val">-${formatINR(e.debit)}</div>`;
             } else if (e.type === 'Reimbursable Expense') {
+              acctStr = isCardCharge ? `${e.card} (CC)` : (e.account || 'Bank');
               amtHtml = `<div class="amber-val">-${formatINR(e.debit)}</div>`;
             } else {
               if (e.debit > 0) amtHtml += `<div class="red-val">-${formatINR(e.debit)}</div>`;
               if (e.credit > 0) amtHtml += `<div class="green-val">+${formatINR(e.credit)}</div>`;
             }
-            const safeRef = String(e.ref || '').replace(/'/g, "\\'");
+            const safeRef = String(e.ref || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             return `
               <div class="tx-item" onclick="startEdit('${safeRef}')">
                 <div>
-                  <div><span class="badge">${e.category || e.type}</span> ${e.notes || acctStr}</div>
-                  <div class="tx-meta">${e.date} • ${acctStr} • ${e.type}${e.holdingTerm ? ` • ${e.holdingTerm}` : ''}</div>
+                  <div><span class="badge">${escHtml(e.category || e.type)}</span> ${escHtml(e.notes || acctStr)}</div>
+                  <div class="tx-meta">${escHtml(e.date)} • ${escHtml(acctStr)} • ${escHtml(e.type)}${e.holdingTerm ? ` • ${escHtml(e.holdingTerm)}` : ''}</div>
                 </div>
                 <div style="text-align:right; font-weight:700;">
                   ${amtHtml}
@@ -1305,16 +1353,17 @@
       document.getElementById('date').value = entry.date || getLocalToday();
       document.getElementById('type').value = entry.type || 'Expense';
 
-      if (!NON_OPERATING_TYPES.includes(entry.type)) {
+      if (entry.type === 'Expense' || entry.type === 'Income') {
         if (STANDARD_CATS.includes(entry.category)) {
           document.getElementById('category').value = entry.category;
-          toggleCustomCategory();
         } else {
           document.getElementById('category').value = 'Other';
-          toggleCustomCategory();
-          document.getElementById('customCategory').value = entry.category || '';
         }
-        document.getElementById('mode').value = entry.mode || 'UPI / GPay';
+      }
+
+      if (CC_ELIGIBLE_TYPES.includes(entry.type) || entry.type === 'Income') {
+        const modeVal = entry.mode || (entry.type === 'Investment' ? 'Net Banking' : 'UPI / GPay');
+        document.getElementById('mode').value = (entry.type === 'Income' && modeVal === 'Credit Card') ? 'UPI / GPay' : modeVal;
       }
 
       if (entry.type === 'Opening Balance') {
@@ -1327,6 +1376,10 @@
       }
 
       populateBankDropdowns();
+
+      if ((entry.type === 'Expense' || entry.type === 'Income') && !STANDARD_CATS.includes(entry.category)) {
+        document.getElementById('customCategory').value = entry.category || '';
+      }
 
       const amt = entry.debit > 0 ? entry.debit : entry.credit;
       document.getElementById('amount').value = amt || '';
@@ -1633,6 +1686,8 @@
     function computeBalances(spec) {
       const banks = {};
       const cards = {};
+      const cardCanonical = new Map();
+      const ccChargeBreakdown = { expense: 0, reimb: 0, investment: 0 };
       const invs = {};
       INV_OPTIONS.forEach(k => invs[k] = { period: 0, total: 0, byBroker: {} });
       const reimb = { periodSpent: 0, periodRec: 0, allSpent: 0, allRec: 0 };
@@ -1646,8 +1701,26 @@
       const ensureCard = (name) => {
         const clean = (name || '').trim();
         if (!clean) return null;
-        if (!cards[clean]) cards[clean] = { open: 0, charges: 0, paid: 0, close: 0 };
-        return cards[clean];
+        const key = clean.toLowerCase();
+        if (!cardCanonical.has(key)) cardCanonical.set(key, clean);
+        const label = cardCanonical.get(key);
+        if (!cards[label]) cards[label] = { open: 0, charges: 0, paid: 0, close: 0 };
+        return cards[label];
+      };
+
+      const applyCardCharge = (cardName, amt, isBefore, isInPeriod) => {
+        const c = ensureCard(cardName);
+        if (!c) return;
+        if (spec.isAll) {
+          c.charges += amt;
+          c.close += amt;
+        } else if (isBefore) {
+          c.open += amt;
+          c.close += amt;
+        } else if (isInPeriod) {
+          c.charges += amt;
+          c.close += amt;
+        }
       };
 
       const addInv = (asset, brokerName, amt, addToPeriod) => {
@@ -1662,9 +1735,10 @@
 
       for (const e of decryptedEntries) {
         const amt = Number(e.debit || e.credit || 0);
-        const acc = e.account || 'Unassigned';
+        const acc = e.account || '';
         const isBefore = isDateBeforeSpec(e.date, spec);
         const isInPeriod = isDateInSpec(e.date, spec);
+        const isCardCharge = CC_ELIGIBLE_TYPES.includes(e.type) && e.mode === 'Credit Card' && Boolean((e.card || '').trim());
 
         if (e.type === 'Opening Balance' && INV_OPTIONS.includes(acc)) {
           addInv(acc, e.broker, amt, spec.isAll);
@@ -1672,33 +1746,25 @@
         }
         if (e.type === 'Opening Balance' && acc === CC_OPEN_CAT) {
           const c = ensureCard(e.card);
-          if (c) {
-            if (spec.isAll || isBefore || isInPeriod) {
-              c.open += amt;
-              c.close += amt;
-            }
+          if (c && (spec.isAll || isBefore || isInPeriod)) {
+            c.open += amt;
+            c.close += amt;
           }
           continue;
         }
-        if (e.type === 'Expense' && e.mode === 'Credit Card' && e.card) {
-          const c = ensureCard(e.card);
+        if (e.type === 'Expense' && isCardCharge) {
           const netCharge = Number(e.debit || 0) - Number(e.credit || 0);
-          if (c) {
-            if (spec.isAll) {
-              c.charges += netCharge;
-              c.close += netCharge;
-            } else if (isBefore) {
-              c.open += netCharge;
-              c.close += netCharge;
-            } else if (isInPeriod) {
-              c.charges += netCharge;
-              c.close += netCharge;
-            }
-          }
+          applyCardCharge(e.card, netCharge, isBefore, isInPeriod);
+          if (spec.isAll || isInPeriod) ccChargeBreakdown.expense += netCharge;
           continue;
         }
         if (e.type === 'Investment' && INV_OPTIONS.includes(e.toAccount)) {
           addInv(e.toAccount, e.broker, amt, isInPeriod);
+          if (isCardCharge) {
+            applyCardCharge(e.card, amt, isBefore, isInPeriod);
+            if (spec.isAll || isInPeriod) ccChargeBreakdown.investment += amt;
+            continue;
+          }
         }
         if (e.type === 'Investment Redemption' && INV_OPTIONS.includes(e.toAccount)) {
           const cost = Number(e.investedAmt || 0);
@@ -1707,6 +1773,11 @@
         if (e.type === 'Reimbursable Expense') {
           reimb.allSpent += amt;
           if (isInPeriod) reimb.periodSpent += amt;
+          if (isCardCharge) {
+            applyCardCharge(e.card, amt, isBefore, isInPeriod);
+            if (spec.isAll || isInPeriod) ccChargeBreakdown.reimb += amt;
+            continue;
+          }
         }
         if (e.type === 'Reimbursement Received') {
           reimb.allRec += amt;
@@ -1761,7 +1832,7 @@
         }
       }
 
-      return { banks, invs, reimb, cards };
+      return { banks, invs, reimb, cards, ccChargeBreakdown };
     }
 
     function renderTaxHelper(targetFy) {
@@ -1907,7 +1978,7 @@
       renderTrendChart(valid, spec);
       renderTaxHelper(spec.taxFy);
 
-      const { banks, invs, reimb, cards } = computeBalances(spec);
+      const { banks, invs, reimb, cards, ccChargeBreakdown } = computeBalances(spec);
       const bankEntries = Object.entries(banks).sort((a, b) => b[1].close - a[1].close);
       const totalBankClose = bankEntries.reduce((s, [, b]) => s + b.close, 0);
       const totalBankEl = document.getElementById('totalBankBal');
@@ -1923,7 +1994,7 @@
             </tr>
             ${bankEntries.map(([name, b]) => `
               <tr style="border-bottom:1px solid var(--bg);">
-                <td style="padding:5px 0;">${name}</td>
+                <td style="padding:5px 0;">${escHtml(name)}</td>
                 <td style="text-align:right; color:var(--muted);">${formatINR(b.open)}</td>
                 <td style="text-align:right; font-weight:600;" class="${b.close < 0 ? 'red-val' : 'green-val'}">${formatINR(b.close)}</td>
               </tr>`).join('')}
@@ -1932,13 +2003,16 @@
 
       // Credit Cards (Bills Due)
       const cardEntries = Object.entries(cards).sort((a, b) => (b[1].close - a[1].close) || a[0].localeCompare(b[0]));
+      const totalCcOpen = cardEntries.reduce((s, [, c]) => s + c.open, 0);
+      const totalCcCharged = cardEntries.reduce((s, [, c]) => s + c.charges, 0);
+      const totalCcPaid = cardEntries.reduce((s, [, c]) => s + c.paid, 0);
       const totalCcDue = cardEntries.reduce((s, [, c]) => s + c.close, 0);
       const ccBadge = document.getElementById('totalCcDue');
       if (!cardEntries.length) {
         ccBadge.textContent = 'None';
         ccBadge.className = 'badge';
         document.getElementById('ccBalTable').innerHTML =
-          '<p style="color:var(--muted); font-size:0.78rem;">Log an Opening Balance (<strong>Credit Card / Bill Due</strong>), a Credit Card expense, or a linked <strong>Card Settlement</strong> to track bills per card.</p>';
+          '<p style="color:var(--muted); font-size:0.78rem;">Log an Opening Balance (<strong>Credit Card / Bill Due</strong>), a Credit Card expense/reimbursable/investment, or a linked <strong>Card Settlement</strong> to track bills per card.</p>';
       } else {
         if (totalCcDue > 0) {
           ccBadge.textContent = `${formatINR(totalCcDue)} due`;
@@ -1950,6 +2024,24 @@
           ccBadge.textContent = `${formatINR(Math.abs(totalCcDue))} credit`;
           ccBadge.className = 'badge badge-green';
         }
+
+        const totalRowHtml = cardEntries.length > 1
+          ? `<tr style="border-top:1px solid var(--border); font-weight:700;">
+              <td style="padding:5px 4px 5px 0;">Total</td>
+              <td style="text-align:right; padding:5px 4px; color:var(--muted);">${formatINR(totalCcOpen)}</td>
+              <td style="text-align:right; padding:5px 4px;">${formatINR(totalCcCharged)}</td>
+              <td style="text-align:right; padding:5px 4px; color:var(--green);">${formatINR(totalCcPaid)}</td>
+              <td style="text-align:right; padding:5px 0 5px 4px;" class="${totalCcDue > 0 ? 'red-val' : 'green-val'}">${formatINR(totalCcDue)}</td>
+            </tr>`
+          : '';
+
+        const breakdownParts = [];
+        if (ccChargeBreakdown.expense > 0) breakdownParts.push(`Personal: ${formatINR(ccChargeBreakdown.expense)}`);
+        if (ccChargeBreakdown.reimb > 0) breakdownParts.push(`Reimbursable: ${formatINR(ccChargeBreakdown.reimb)}`);
+        if (ccChargeBreakdown.investment > 0) breakdownParts.push(`Investment: ${formatINR(ccChargeBreakdown.investment)}`);
+        const breakdownHtml = (ccChargeBreakdown.reimb > 0 || ccChargeBreakdown.investment > 0)
+          ? `<div style="font-size:0.7rem; color:var(--muted); padding-top:5px;">Charged split — ${breakdownParts.join(' • ')}</div>`
+          : '';
 
         const netLiquid = totalBankClose - totalCcDue;
         document.getElementById('ccBalTable').innerHTML = `
@@ -1964,14 +2056,16 @@
               </tr>
               ${cardEntries.map(([name, c]) => `
                 <tr style="border-bottom:1px solid var(--bg);">
-                  <td style="padding:5px 4px 5px 0; font-weight:600;">${name}</td>
+                  <td style="padding:5px 4px 5px 0; font-weight:600;">${escHtml(name)}</td>
                   <td style="text-align:right; padding:5px 4px; color:var(--muted);">${formatINR(c.open)}</td>
                   <td style="text-align:right; padding:5px 4px;">${formatINR(c.charges)}</td>
                   <td style="text-align:right; padding:5px 4px; color:var(--green);">${formatINR(c.paid)}</td>
                   <td style="text-align:right; padding:5px 0 5px 4px; font-weight:700;" class="${c.close > 0 ? 'red-val' : 'green-val'}">${formatINR(c.close)}</td>
                 </tr>`).join('')}
+              ${totalRowHtml}
             </table>
           </div>
+          ${breakdownHtml}
           <div style="display:flex; justify-content:space-between; padding-top:7px; margin-top:4px; border-top:1px solid var(--border); font-size:0.75rem;">
             <span style="color:var(--muted);">Net Liquid (Bank Cash − Total Due)</span>
             <strong class="${netLiquid < 0 ? 'red-val' : 'green-val'}">${formatINR(netLiquid)}</strong>
@@ -1984,7 +2078,7 @@
         <table style="width:100%; border-collapse:collapse;">
           <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
             <th style="padding:4px 0;">Asset / Broker</th>
-            <th style="text-align:right;">${spec.isAll ? 'Net Added' : spec.label}</th>
+            <th style="text-align:right;">${spec.isAll ? 'Net Added' : escHtml(spec.label)}</th>
             <th style="text-align:right;">All Time Held</th>
           </tr>
           ${INV_OPTIONS.map(k => {
@@ -1992,13 +2086,13 @@
               .sort((a, b) => b[1].total - a[1].total)
               .map(([bName, bData]) => `
                 <tr style="border-bottom:1px solid var(--bg); font-size:0.73rem; color:var(--muted);">
-                  <td style="padding:3px 0 3px 14px;">↳ ${bName}</td>
+                  <td style="padding:3px 0 3px 14px;">↳ ${escHtml(bName)}</td>
                   <td style="text-align:right;">${formatINR(bData.period)}</td>
                   <td style="text-align:right;">${formatINR(bData.total)}</td>
                 </tr>`).join('');
             return `
               <tr style="border-bottom:1px solid var(--bg);">
-                <td style="padding:5px 0; font-weight:600;">${k}</td>
+                <td style="padding:5px 0; font-weight:600;">${escHtml(k)}</td>
                 <td style="text-align:right; color:var(--muted);">${formatINR(invs[k].period)}</td>
                 <td style="text-align:right; font-weight:600;" class="green-val">${formatINR(invs[k].total)}</td>
               </tr>${brokerRows}`;
@@ -2073,7 +2167,7 @@
           const trim20 = Math.round(monthlyBase * 0.2);
           const fv10Yr = calcSip10Yr(trim20, 0.115);
           return `<div class="insight-box">
-            <strong class="amber-val">${cat}:</strong> Trimming 20% (~<span class="green-val">${formatINR(trim20)}/mo</span>) into a monthly SIP could grow to ~<strong class="green-val">${formatINR(fv10Yr)}</strong> in 10 yrs*.
+            <strong class="amber-val">${escHtml(cat)}:</strong> Trimming 20% (~<span class="green-val">${formatINR(trim20)}/mo</span>) into a monthly SIP could grow to ~<strong class="green-val">${formatINR(fv10Yr)}</strong> in 10 yrs*.
           </div>`;
         }).join('');
 
@@ -2174,7 +2268,7 @@
             return `
               <div style="margin-bottom:8px;">
                 <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-bottom:2px;">
-                  <span>${cat}</span>
+                  <span>${escHtml(cat)}</span>
                   <span><strong>${formatINR(amt)}</strong> <span style="color:var(--muted);">(${formatPct(pctNum, 1)})</span></span>
                 </div>
                 <div style="background:var(--bg); border-radius:6px; height:10px; overflow:hidden;">
@@ -2190,13 +2284,13 @@
         ? `<table style="width:100%; border-collapse:collapse;">
             <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
               <th style="padding:4px 0;">Category</th>
-              <th style="text-align:right;">${isMultiMonth ? spec.label : spec.startYm.slice(5)}</th>
+              <th style="text-align:right;">${isMultiMonth ? escHtml(spec.label) : spec.startYm.slice(5)}</th>
               ${isMultiMonth ? '' : `<th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>`}
             </tr>
             ${allCats.map(c => {
               const cv = catCurr[c] || 0, pv = catPrev[c] || 0;
               return `<tr style="border-bottom:1px solid var(--bg);">
-                <td style="padding:5px 0;">${c}</td>
+                <td style="padding:5px 0;">${escHtml(c)}</td>
                 <td style="text-align:right;">${formatINR(cv)}</td>
                 ${isMultiMonth ? '' : `<td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td><td style="text-align:right;">${renderDelta(cv, pv)}</td>`}
               </tr>`;
@@ -2213,13 +2307,13 @@
         ? `<table style="width:100%; border-collapse:collapse;">
             <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
               <th style="padding:4px 0;">Vendor</th>
-              <th style="text-align:right;">${isMultiMonth ? spec.label : spec.startYm.slice(5)}</th>
+              <th style="text-align:right;">${isMultiMonth ? escHtml(spec.label) : spec.startYm.slice(5)}</th>
               ${isMultiMonth ? '' : `<th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>`}
             </tr>
             ${topVendors.map(([v, cv]) => {
               const pv = vPrev[v] || 0;
               return `<tr style="border-bottom:1px solid var(--bg);">
-                <td style="padding:5px 0;">${v}</td>
+                <td style="padding:5px 0;">${escHtml(v)}</td>
                 <td style="text-align:right;">${formatINR(cv)}</td>
                 ${isMultiMonth ? '' : `<td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td><td style="text-align:right;">${renderDelta(cv, pv)}</td>`}
               </tr>`;
@@ -2234,7 +2328,7 @@
       document.getElementById('subList').innerHTML = subGrouped.length
         ? subGrouped.map(([name, amt]) => `
             <div style="display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--bg);">
-              <span>${name}</span><strong class="amber-val">${formatINR(amt)}</strong>
+              <span>${escHtml(name)}</span><strong class="amber-val">${formatINR(amt)}</strong>
             </div>`).join('') +
             `<div style="display:flex; justify-content:space-between; padding-top:6px; color:var(--muted); font-weight:600;">
               <span>Total Subscriptions</span><span class="red-val">${formatINR(subTotal)}</span>
@@ -2244,12 +2338,12 @@
       // Payment Mode & Top 5
       const modeGrouped = Object.entries(groupSum(opDebits, e => e.mode, 'debit')).sort((a, b) => b[1] - a[1]);
       document.getElementById('modeSplit').innerHTML = modeGrouped.length
-        ? modeGrouped.map(([m, a]) => `<div style="display:flex; justify-content:space-between; margin-bottom:4px;"><span>${m}</span><strong>${formatINR(a)}</strong></div>`).join('')
+        ? modeGrouped.map(([m, a]) => `<div style="display:flex; justify-content:space-between; margin-bottom:4px;"><span>${escHtml(m)}</span><strong>${formatINR(a)}</strong></div>`).join('')
         : '<p style="color:var(--muted);">—</p>';
 
       const top5 = opDebits.slice().sort((a, b) => b.debit - a.debit).slice(0, 5);
       document.getElementById('topSpends').innerHTML = top5.length
-        ? top5.map(e => `<div style="display:flex; justify-content:space-between; margin-bottom:4px;"><span>${(e.notes || e.category).slice(0, 14)}</span><strong class="red-val">${formatINR(e.debit)}</strong></div>`).join('')
+        ? top5.map(e => `<div style="display:flex; justify-content:space-between; margin-bottom:4px;"><span>${escHtml((e.notes || e.category).slice(0, 14))}</span><strong class="red-val">${formatINR(e.debit)}</strong></div>`).join('')
         : '<p style="color:var(--muted);">—</p>';
     }
 
@@ -2330,6 +2424,10 @@
         ? type
         : (selectedCat === 'Other' ? (document.getElementById('customCategory').value.trim() || 'Other') : selectedCat);
 
+      const modeWrapHidden = document.getElementById('modeWrap').classList.contains('hidden');
+      let finalMode = modeWrapHidden ? 'Net Banking' : document.getElementById('mode').value;
+      if (type === 'Income' && finalMode === 'Credit Card') finalMode = 'UPI / GPay';
+
       const isUpdate = Boolean(editingRef);
       const entry = {
         date: document.getElementById('date').value,
@@ -2342,7 +2440,7 @@
         investedAmt: type === 'Investment Redemption' ? investedAmt : 0,
         holdingTerm,
         category: finalCategory,
-        mode: NON_OPERATING_TYPES.includes(type) ? 'Net Banking' : document.getElementById('mode').value,
+        mode: finalMode,
         notes: document.getElementById('notes').value.trim(),
         type,
         source: 'Manual',
@@ -2406,8 +2504,8 @@
             <div class="staging-row">
               <input type="checkbox" id="stg-${idx}" ${r._dup ? '' : 'checked'} />
               <div style="flex:1;">
-                <div><strong>${r.date}</strong> (${r.account}) — ${r.notes || 'Statement entry'}
-                  ${r._dup ? `<span class="badge badge-red">${r._dup}</span>` : ''}
+                <div><strong>${escHtml(r.date)}</strong> (${escHtml(r.account)}) — ${escHtml(r.notes || 'Statement entry')}
+                  ${r._dup ? `<span class="badge badge-red">${escHtml(r._dup)}</span>` : ''}
                 </div>
                 <div class="tx-meta">Debit: ${formatINR(r.debit)} | Credit: ${formatINR(r.credit)}</div>
               </div>
