@@ -91,13 +91,20 @@
       text-decoration: underline; cursor: pointer; padding: 0;
     }
 
-    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; align-items: stretch; }
     .tab-btn {
-      flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--muted); font-weight: 600; font-size: 0.85rem; cursor: pointer;
-      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      flex: 1; padding: 8px 6px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-weight: 600; font-size: 0.84rem; cursor: pointer;
+      white-space: nowrap; transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
     .tab-btn.active { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+    .privacy-tab-btn {
+      flex: 0 0 42px; margin-left: 2px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .privacy-tab-btn.private-on { background: var(--navy); color: var(--btn-text); border-color: var(--navy); }
 
     .basis-pill {
       padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border);
@@ -194,11 +201,11 @@
     <section class="summary-grid">
       <div class="card" style="margin-bottom:0;">
         <div class="card-label">Total Expense (All Time)</div>
-        <div class="card-value red-val" id="totalDebit">₹0</div>
+        <div class="card-value red-val" id="totalDebit">₹••••</div>
       </div>
       <div class="card" style="margin-bottom:0;">
         <div class="card-label">Total Income (All Time)</div>
-        <div class="card-value green-val" id="totalCredit">₹0</div>
+        <div class="card-value green-val" id="totalCredit">₹••••</div>
       </div>
     </section>
 
@@ -206,6 +213,7 @@
       <button class="tab-btn active" id="tabEntryBtn" onclick="switchTab('entry', this)">Quick Entry</button>
       <button class="tab-btn" id="tabImportBtn" onclick="switchTab('import', this)">Import</button>
       <button class="tab-btn" id="tabDashBtn" onclick="switchTab('dashboard', this)">Dashboard</button>
+      <button type="button" id="privacyBtn" class="privacy-tab-btn private-on" onclick="togglePrivacyMode()"></button>
     </div>
 
     <!-- Manual Entry -->
@@ -240,6 +248,7 @@
           <option value="Mutual Funds">Mutual Funds</option>
           <option value="Stocks">Stocks</option>
           <option value="FD / Debt / PF">FD / Debt / PF</option>
+          <option value="Credit Card / Bill Due">Credit Card / Bill Due</option>
         </select>
       </div>
 
@@ -255,6 +264,13 @@
           <select id="account" onchange="toggleCustomAccount(true)"></select>
           <input type="text" id="customAccount" placeholder="e.g., HDFC, ICICI, SBI..." class="hidden" style="margin-top:-4px;" />
         </div>
+      </div>
+
+      <!-- Shown ONLY for Credit Card Expense, Card Settlement, or Credit Card Opening Balance -->
+      <div id="cardWrap" class="hidden">
+        <label for="card" id="cardLabel">Credit Card</label>
+        <select id="card" onchange="toggleCustomCard(true)"></select>
+        <input type="text" id="customCard" placeholder="e.g., HDFC Millennia, ICICI Amazon..." class="hidden" style="margin-top:-4px;" />
       </div>
 
       <!-- Shown ONLY for Investment Redemption -->
@@ -309,7 +325,7 @@
         </div>
         <div>
           <label for="mode">Payment Mode</label>
-          <select id="mode">
+          <select id="mode" onchange="syncPaymentMode()">
             <option value="UPI / GPay">UPI / GPay</option>
             <option value="Credit Card">Credit Card</option>
             <option value="Debit Card">Debit Card</option>
@@ -393,6 +409,15 @@
           <span id="totalBankBal" style="font-size:1.05rem; font-weight:700;">₹0</span>
         </div>
         <div id="bankBalTable" style="font-size:0.78rem;"></div>
+      </div>
+
+      <!-- Credit Cards (Bills Due) -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
+          <h3 style="font-size:0.9rem; color:var(--muted);">Credit Cards (Bills Due)</h3>
+          <span id="totalCcDue" class="badge">None</span>
+        </div>
+        <div id="ccBalTable" style="font-size:0.74rem;"></div>
       </div>
 
       <!-- Investments -->
@@ -567,7 +592,7 @@
       <input
         type="text"
         id="txSearch"
-        placeholder="Search by note, bank, broker, category, or date..."
+        placeholder="Search by note, bank, card, broker, category, or date..."
         oninput="render()"
         style="font-size:0.82rem; padding:8px 10px; margin-bottom:10px;"
       />
@@ -592,6 +617,7 @@
     const VAULT_SALT_ID = '__VAULT_SALT__';
     const DEFAULT_BANKS = ['Cash / Wallet'];
     const INV_OPTIONS = ['Mutual Funds', 'Stocks', 'FD / Debt / PF'];
+    const CC_OPEN_CAT = 'Credit Card / Bill Due';
     const EQUITY_ASSETS = ['Mutual Funds', 'Stocks'];
     const NEEDS_CATS = ['Groceries', 'Bills & Utilities', 'Commute & Fuel', 'Family & Kids'];
     const STANDARD_CATS = [
@@ -607,8 +633,12 @@
       jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
     };
 
+    const EYE_OFF_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+    const EYE_ON_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+
     let apiToken = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
     let periodBasis = localStorage.getItem(BASIS_STORAGE_KEY) || 'FY';
+    let privacyMode = true; // Always starts hidden when app opens
     let currentUser = 'Nelson';
     let vaultCryptoKey = null;
     let decryptedEntries = [];
@@ -617,6 +647,28 @@
 
     const enc = new TextEncoder();
     const dec = new TextDecoder();
+
+    function syncPrivacyBtn() {
+      const btn = document.getElementById('privacyBtn');
+      if (!btn) return;
+      btn.classList.toggle('private-on', privacyMode);
+      btn.innerHTML = privacyMode ? EYE_OFF_ICON : EYE_ON_ICON;
+      btn.setAttribute('aria-pressed', String(privacyMode));
+      btn.setAttribute('aria-label', privacyMode ? 'Private mode on (tap to show numbers)' : 'Private mode off (tap to hide numbers)');
+      btn.title = privacyMode ? 'Numbers hidden — tap to show' : 'Numbers visible — tap to hide';
+    }
+
+    function togglePrivacyMode() {
+      privacyMode = !privacyMode;
+      syncPrivacyBtn();
+      render();
+      if (!document.getElementById('dashboardView').classList.contains('hidden')) {
+        renderDashboard();
+      }
+      if (stagedRows.length) {
+        renderStagingList();
+      }
+    }
 
     function setStatus(id, msg, type = 'muted') {
       const el = document.getElementById(id);
@@ -637,10 +689,10 @@
     function getKnownBanks() {
       const set = new Set(DEFAULT_BANKS);
       for (const e of decryptedEntries) {
-        if (e.account && !INV_OPTIONS.includes(e.account) && e.account !== 'Other') {
+        if (e.account && !INV_OPTIONS.includes(e.account) && e.account !== CC_OPEN_CAT && e.account !== 'Other') {
           set.add(e.account.trim());
         }
-        if (e.toAccount && !INV_OPTIONS.includes(e.toAccount) && e.toAccount !== 'Other') {
+        if (e.type === 'Self Transfer' && e.toAccount && !INV_OPTIONS.includes(e.toAccount) && e.toAccount !== 'Other') {
           set.add(e.toAccount.trim());
         }
       }
@@ -652,6 +704,16 @@
       for (const e of decryptedEntries) {
         if (e.broker && e.broker !== 'Other') {
           set.add(e.broker.trim());
+        }
+      }
+      return Array.from(set);
+    }
+
+    function getKnownCards() {
+      const set = new Set();
+      for (const e of decryptedEntries) {
+        if (e.card && e.card !== 'Other') {
+          set.add(e.card.trim());
         }
       }
       return Array.from(set);
@@ -670,6 +732,21 @@
         sel.value = brokers.length ? brokers[0] : 'Other';
       }
       toggleCustomBroker(false);
+    }
+
+    function populateCardDropdown() {
+      const cards = getKnownCards();
+      const sel = document.getElementById('card');
+      const prev = sel.value;
+      sel.innerHTML =
+        cards.map(c => `<option value="${c}">${c}</option>`).join('') +
+        `<option value="Other">+ Add New Credit Card...</option>`;
+      if (prev && [...cards, 'Other'].includes(prev)) {
+        sel.value = prev;
+      } else {
+        sel.value = cards.length ? cards[0] : 'Other';
+      }
+      toggleCustomCard(false);
     }
 
     function populateBankDropdowns() {
@@ -692,6 +769,7 @@
       }
 
       populateBrokerDropdown();
+      populateCardDropdown();
       syncFormByType();
     }
 
@@ -719,6 +797,7 @@
     setTodayLocal();
     syncTokenUI();
     syncBasisPills();
+    syncPrivacyBtn();
     populateBankDropdowns();
 
     function syncTokenUI() {
@@ -773,6 +852,19 @@
       }
     }
 
+    function toggleCustomCard(shouldFocus = false) {
+      const cardWrapHidden = document.getElementById('cardWrap').classList.contains('hidden');
+      const isOther = !cardWrapHidden && document.getElementById('card').value === 'Other';
+      const customEl = document.getElementById('customCard');
+      customEl.classList.toggle('hidden', !isOther);
+      customEl.required = isOther;
+      if (!isOther) {
+        customEl.value = '';
+      } else if (shouldFocus) {
+        customEl.focus();
+      }
+    }
+
     function syncBrokerVisibility() {
       const type = document.getElementById('type').value;
       const openCat = document.getElementById('openingCategory').value;
@@ -784,29 +876,60 @@
       toggleCustomBroker(false);
     }
 
+    function syncPaymentMode() {
+      const type = document.getElementById('type').value;
+      if (type !== 'Expense') return;
+      const isCard = document.getElementById('mode').value === 'Credit Card';
+      const amtLabel = document.getElementById('amountLabel');
+      const accWrap = document.getElementById('accountFieldWrap');
+      const cardWrap = document.getElementById('cardWrap');
+      const cardLabel = document.getElementById('cardLabel');
+
+      amtLabel.innerHTML = isCard
+        ? 'Amount (₹) — <span class="red-val">Charged to credit card</span>'
+        : 'Amount (₹) — <span class="red-val">Debit from account</span>';
+      accWrap.classList.toggle('hidden', isCard);
+      toggleCustomAccount(false);
+
+      cardLabel.textContent = 'Credit Card';
+      cardWrap.classList.toggle('hidden', !isCard);
+      toggleCustomCard(false);
+    }
+
     function syncOpeningCategory() {
       const type = document.getElementById('type').value;
+      if (type !== 'Opening Balance') return;
+
       const openCat = document.getElementById('openingCategory').value;
       const accWrap = document.getElementById('accountFieldWrap');
       const accSel = document.getElementById('account');
-
-      if (type !== 'Opening Balance') {
-        accWrap.classList.remove('hidden');
-        toggleCustomAccount(false);
-        syncBrokerVisibility();
-        return;
-      }
+      const cardWrap = document.getElementById('cardWrap');
+      const cardLabel = document.getElementById('cardLabel');
+      const amtLabel = document.getElementById('amountLabel');
 
       if (openCat === 'Bank Account') {
+        amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Opening Balance</span>';
         accWrap.classList.remove('hidden');
         if (accSel.value === 'Cash / Wallet') {
           const banks = getKnownBanks().filter(b => b !== 'Cash / Wallet');
           accSel.value = banks.length ? banks[0] : 'Other';
         }
         toggleCustomAccount(accSel.value === 'Other');
-      } else {
+        cardWrap.classList.add('hidden');
+        toggleCustomCard(false);
+      } else if (openCat === CC_OPEN_CAT) {
+        amtLabel.innerHTML = 'Bill Due (₹) — <span class="red-val">Opening liability</span>';
         accWrap.classList.add('hidden');
         toggleCustomAccount(false);
+        cardLabel.textContent = 'Credit Card';
+        cardWrap.classList.remove('hidden');
+        toggleCustomCard(false);
+      } else {
+        amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Opening Balance</span>';
+        accWrap.classList.add('hidden');
+        toggleCustomAccount(false);
+        cardWrap.classList.add('hidden');
+        toggleCustomCard(false);
       }
       syncBrokerVisibility();
     }
@@ -871,7 +994,7 @@
         toWrap.classList.add('hidden');
         catRow.classList.add('hidden');
       } else if (type === 'Card Settlement') {
-        amtLabel.innerHTML = 'Amount (₹) — <span class="amber-val">Debit (Excl. Expense)</span>';
+        amtLabel.innerHTML = 'Amount (₹) — <span class="amber-val">Pay card bill from bank</span>';
         accLabel.textContent = 'From Bank';
         toWrap.classList.add('hidden');
         catRow.classList.add('hidden');
@@ -882,7 +1005,20 @@
         catRow.classList.remove('hidden');
       }
 
-      syncOpeningCategory();
+      if (type === 'Opening Balance') {
+        syncOpeningCategory();
+      } else if (type === 'Expense') {
+        syncBrokerVisibility();
+        syncPaymentMode();
+      } else {
+        document.getElementById('accountFieldWrap').classList.remove('hidden');
+        toggleCustomAccount(false);
+        const isSettlement = type === 'Card Settlement';
+        document.getElementById('cardLabel').textContent = 'To Credit Card';
+        document.getElementById('cardWrap').classList.toggle('hidden', !isSettlement);
+        toggleCustomCard(false);
+        syncBrokerVisibility();
+      }
     }
 
     // --- Web Crypto AES-256-GCM (v2: Once-Per-Login Key + v1 Legacy Support) ---
@@ -1009,13 +1145,15 @@
 
         vaultCryptoKey = derivedKey;
         decryptedEntries = decoded;
+        privacyMode = true; // Always start with sensitive numbers hidden
+        syncPrivacyBtn();
         populateBankDropdowns();
+        render();
         document.getElementById('unlockView').classList.add('hidden');
         document.getElementById('appView').classList.remove('hidden');
         document.getElementById('lockBtn').classList.remove('hidden');
         document.getElementById('activeUserBadge').textContent = `• ${currentUser}`;
         setStatus('unlockStatus', '', 'muted');
-        render();
       } catch (e) {
         if (e.message.includes('Unauthorized')) {
           localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -1032,6 +1170,8 @@
       vaultCryptoKey = null;
       decryptedEntries = [];
       stagedRows = [];
+      privacyMode = true;
+      syncPrivacyBtn();
       cancelEdit();
       document.getElementById('passphraseInput').value = '';
       document.getElementById('activeUserBadge').textContent = '';
@@ -1056,13 +1196,20 @@
     }
 
     function formatINR(num) {
+      if (privacyMode) return '₹••••';
       const n = Number(num || 0);
       const sign = n < 0 ? '-' : '';
       return sign + '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     }
 
+    function formatPct(num, decimals = 0) {
+      if (privacyMode) return '••%';
+      return `${Number(num || 0).toFixed(decimals)}%`;
+    }
+
     function formatCompact(num) {
       const n = Number(num || 0);
+      if (privacyMode) return n > 0 ? '••' : '';
       if (n >= 100000) return (n / 100000).toFixed(1) + 'L';
       if (n >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k';
       return n > 0 ? String(Math.round(n)) : '';
@@ -1090,7 +1237,7 @@
       let list = decryptedEntries.slice().reverse();
       if (q) {
         list = list.filter(e =>
-          `${e.date} ${e.notes || ''} ${e.account || ''} ${e.toAccount || ''} ${e.broker || ''} ${e.category || ''} ${e.type || ''}`
+          `${e.date} ${e.notes || ''} ${e.account || ''} ${e.toAccount || ''} ${e.broker || ''} ${e.card || ''} ${e.category || ''} ${e.type || ''}`
             .toLowerCase()
             .includes(q)
         ).slice(0, 30);
@@ -1114,9 +1261,18 @@
               acctStr = `${e.toAccount || 'Investment'}${brokerTag} → ${e.account || 'Bank'}`;
               const pnl = Number(e.credit || 0) - Number(e.investedAmt || 0);
               const pnlCls = pnl >= 0 ? 'green-val' : 'red-val';
-              const pnlSign = pnl >= 0 ? '+' : '';
+              const pnlSign = !privacyMode && pnl >= 0 ? '+' : '';
               amtHtml = `<div class="green-val">+${formatINR(e.credit)}</div>
                 <div class="${pnlCls}" style="font-size:0.68rem; font-weight:600;">P&amp;L: ${pnlSign}${formatINR(pnl)}</div>`;
+            } else if (e.type === 'Opening Balance' && e.account === CC_OPEN_CAT) {
+              acctStr = `${e.card || 'Credit Card'} • Opening Due`;
+              amtHtml = `<div class="amber-val">${formatINR(e.credit || e.debit)}</div>`;
+            } else if (e.type === 'Card Settlement') {
+              acctStr = e.card ? `${e.account || 'Bank'} → ${e.card}` : (e.account || 'Bank');
+              amtHtml = `<div class="amber-val">${formatINR(e.debit || e.credit)}</div>`;
+            } else if (e.type === 'Expense' && e.mode === 'Credit Card' && e.card) {
+              acctStr = `${e.card} (CC)`;
+              amtHtml = `<div class="red-val">-${formatINR(e.debit)}</div>`;
             } else if (e.type === 'Reimbursable Expense') {
               amtHtml = `<div class="amber-val">-${formatINR(e.debit)}</div>`;
             } else {
@@ -1148,20 +1304,32 @@
 
       document.getElementById('date').value = entry.date || getLocalToday();
       document.getElementById('type').value = entry.type || 'Expense';
-      populateBankDropdowns();
 
-      const amt = entry.debit > 0 ? entry.debit : entry.credit;
-      document.getElementById('amount').value = amt || '';
+      if (!NON_OPERATING_TYPES.includes(entry.type)) {
+        if (STANDARD_CATS.includes(entry.category)) {
+          document.getElementById('category').value = entry.category;
+          toggleCustomCategory();
+        } else {
+          document.getElementById('category').value = 'Other';
+          toggleCustomCategory();
+          document.getElementById('customCategory').value = entry.category || '';
+        }
+        document.getElementById('mode').value = entry.mode || 'UPI / GPay';
+      }
 
       if (entry.type === 'Opening Balance') {
         const openCatSel = document.getElementById('openingCategory');
-        if (INV_OPTIONS.includes(entry.account) || entry.account === 'Cash / Wallet') {
+        if (INV_OPTIONS.includes(entry.account) || entry.account === 'Cash / Wallet' || entry.account === CC_OPEN_CAT) {
           openCatSel.value = entry.account;
         } else {
           openCatSel.value = 'Bank Account';
         }
-        syncOpeningCategory();
       }
+
+      populateBankDropdowns();
+
+      const amt = entry.debit > 0 ? entry.debit : entry.credit;
+      document.getElementById('amount').value = amt || '';
 
       if (entry.type === 'Investment Redemption') {
         document.getElementById('investedAmt').value = entry.investedAmt ?? '';
@@ -1199,16 +1367,16 @@
         }
       }
 
-      if (!NON_OPERATING_TYPES.includes(entry.type)) {
-        if (STANDARD_CATS.includes(entry.category)) {
-          document.getElementById('category').value = entry.category;
-          toggleCustomCategory();
-        } else {
-          document.getElementById('category').value = 'Other';
-          toggleCustomCategory();
-          document.getElementById('customCategory').value = entry.category || '';
+      if (!document.getElementById('cardWrap').classList.contains('hidden')) {
+        const cardSel = document.getElementById('card');
+        if (entry.card && [...cardSel.options].some(o => o.value === entry.card)) {
+          cardSel.value = entry.card;
+          toggleCustomCard(false);
+        } else if (entry.card) {
+          cardSel.value = 'Other';
+          toggleCustomCard(false);
+          document.getElementById('customCard').value = entry.card;
         }
-        document.getElementById('mode').value = entry.mode || 'UPI / GPay';
       }
 
       document.getElementById('notes').value = entry.notes || '';
@@ -1225,6 +1393,7 @@
       toggleCustomCategory();
       toggleCustomAccount(false);
       toggleCustomBroker(false);
+      toggleCustomCard(false);
       syncFormByType();
       document.getElementById('submitBtn').textContent = 'Encrypt & Save';
       document.getElementById('editActionsWrap').classList.add('hidden');
@@ -1454,6 +1623,7 @@
     }
 
     function renderDelta(curr, prev) {
+      if (privacyMode) return '<span style="color:var(--muted); font-weight:600;">••%</span>';
       if (!prev) return curr > 0 ? '<span class="amber-val" style="font-weight:600;">New</span>' : '—';
       const pct = ((curr - prev) / prev) * 100;
       const cls = pct > 15 ? 'red-val' : (pct > 0 ? 'amber-val' : 'green-val');
@@ -1462,14 +1632,22 @@
 
     function computeBalances(spec) {
       const banks = {};
+      const cards = {};
       const invs = {};
       INV_OPTIONS.forEach(k => invs[k] = { period: 0, total: 0, byBroker: {} });
       const reimb = { periodSpent: 0, periodRec: 0, allSpent: 0, allRec: 0 };
 
       const ensureBank = (name) => {
-        if (!name || INV_OPTIONS.includes(name)) return null;
+        if (!name || INV_OPTIONS.includes(name) || name === CC_OPEN_CAT) return null;
         if (!banks[name]) banks[name] = { open: 0, close: 0 };
         return banks[name];
+      };
+
+      const ensureCard = (name) => {
+        const clean = (name || '').trim();
+        if (!clean) return null;
+        if (!cards[clean]) cards[clean] = { open: 0, charges: 0, paid: 0, close: 0 };
+        return cards[clean];
       };
 
       const addInv = (asset, brokerName, amt, addToPeriod) => {
@@ -1490,6 +1668,33 @@
 
         if (e.type === 'Opening Balance' && INV_OPTIONS.includes(acc)) {
           addInv(acc, e.broker, amt, spec.isAll);
+          continue;
+        }
+        if (e.type === 'Opening Balance' && acc === CC_OPEN_CAT) {
+          const c = ensureCard(e.card);
+          if (c) {
+            if (spec.isAll || isBefore || isInPeriod) {
+              c.open += amt;
+              c.close += amt;
+            }
+          }
+          continue;
+        }
+        if (e.type === 'Expense' && e.mode === 'Credit Card' && e.card) {
+          const c = ensureCard(e.card);
+          const netCharge = Number(e.debit || 0) - Number(e.credit || 0);
+          if (c) {
+            if (spec.isAll) {
+              c.charges += netCharge;
+              c.close += netCharge;
+            } else if (isBefore) {
+              c.open += netCharge;
+              c.close += netCharge;
+            } else if (isInPeriod) {
+              c.charges += netCharge;
+              c.close += netCharge;
+            }
+          }
           continue;
         }
         if (e.type === 'Investment' && INV_OPTIONS.includes(e.toAccount)) {
@@ -1524,7 +1729,24 @@
           }
         };
 
-        if (e.type === 'Opening Balance') {
+        if (e.type === 'Card Settlement') {
+          if (e.card) {
+            const c = ensureCard(e.card);
+            if (c) {
+              if (spec.isAll) {
+                c.paid += amt;
+                c.close -= amt;
+              } else if (isBefore) {
+                c.open -= amt;
+                c.close -= amt;
+              } else if (isInPeriod) {
+                c.paid += amt;
+                c.close -= amt;
+              }
+            }
+          }
+          applyBankDelta(acc, -amt, false);
+        } else if (e.type === 'Opening Balance') {
           applyBankDelta(acc, amt, true);
         } else if (e.type === 'Income' || e.type === 'Reimbursement Received' || e.type === 'Investment Redemption') {
           applyBankDelta(acc, Number(e.credit || amt), false);
@@ -1539,7 +1761,7 @@
         }
       }
 
-      return { banks, invs, reimb };
+      return { banks, invs, reimb, cards };
     }
 
     function renderTaxHelper(targetFy) {
@@ -1592,12 +1814,13 @@
       const carryFwdLT = adjEqLT < 0 ? -adjEqLT : 0;
       const pnlCls = netTotalPnl >= 0 ? 'green-val' : 'red-val';
       const taxCls = totalTax > 0 ? 'amber-val' : 'green-val';
+      const signFor = (val) => (!privacyMode && val >= 0 ? '+' : '');
 
       document.getElementById('taxHelperContent').innerHTML = `
         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; text-align:center; margin-bottom:10px;">
           <div style="background:var(--bg); padding:8px 6px; border-radius:8px;">
             <div class="card-label">Net P&amp;L</div>
-            <div class="${pnlCls}" style="font-weight:700; font-size:0.9rem;">${netTotalPnl >= 0 ? '+' : ''}${formatINR(netTotalPnl)}</div>
+            <div class="${pnlCls}" style="font-weight:700; font-size:0.9rem;">${signFor(netTotalPnl)}${formatINR(netTotalPnl)}</div>
           </div>
           <div style="background:var(--bg); padding:8px 6px; border-radius:8px;">
             <div class="card-label">LTCG Exempt</div>
@@ -1613,15 +1836,15 @@
         <div style="font-size:0.75rem; line-height:1.55;">
           <div style="display:flex; justify-content:space-between;">
             <span style="color:var(--muted);">Equity Short-Term (20%)</span>
-            <strong class="${eqST >= 0 ? 'green-val' : 'red-val'}">${eqST >= 0 ? '+' : ''}${formatINR(eqST)}</strong>
+            <strong class="${eqST >= 0 ? 'green-val' : 'red-val'}">${signFor(eqST)}${formatINR(eqST)}</strong>
           </div>
           <div style="display:flex; justify-content:space-between;">
             <span style="color:var(--muted);">Equity Long-Term (12.5% &gt; ₹1.25L)</span>
-            <strong class="${eqLT >= 0 ? 'green-val' : 'red-val'}">${eqLT >= 0 ? '+' : ''}${formatINR(eqLT)}</strong>
+            <strong class="${eqLT >= 0 ? 'green-val' : 'red-val'}">${signFor(eqLT)}${formatINR(eqLT)}</strong>
           </div>
           ${debtNet !== 0 ? `<div style="display:flex; justify-content:space-between;">
             <span style="color:var(--muted);">FD / Debt (${slabPct}% slab)</span>
-            <strong class="${debtNet >= 0 ? 'green-val' : 'red-val'}">${debtNet >= 0 ? '+' : ''}${formatINR(debtNet)}</strong>
+            <strong class="${debtNet >= 0 ? 'green-val' : 'red-val'}">${signFor(debtNet)}${formatINR(debtNet)}</strong>
           </div>` : ''}
           ${(carryFwdST > 0 || carryFwdLT > 0) ? `<div style="margin-top:6px; padding:6px 8px; border-radius:6px; background:var(--bg); color:var(--muted); font-size:0.72rem;">
             Loss to carry forward (if ITR filed on time): ${carryFwdST > 0 ? `STCL ${formatINR(carryFwdST)}` : ''}${carryFwdST > 0 && carryFwdLT > 0 ? ' • ' : ''}${carryFwdLT > 0 ? `LTCL ${formatINR(carryFwdLT)}` : ''}
@@ -1684,7 +1907,7 @@
       renderTrendChart(valid, spec);
       renderTaxHelper(spec.taxFy);
 
-      const { banks, invs, reimb } = computeBalances(spec);
+      const { banks, invs, reimb, cards } = computeBalances(spec);
       const bankEntries = Object.entries(banks).sort((a, b) => b[1].close - a[1].close);
       const totalBankClose = bankEntries.reduce((s, [, b]) => s + b.close, 0);
       const totalBankEl = document.getElementById('totalBankBal');
@@ -1706,6 +1929,54 @@
               </tr>`).join('')}
           </table>`
         : '<p style="color:var(--muted);">Log an Opening Balance or transaction to see bank balances.</p>';
+
+      // Credit Cards (Bills Due)
+      const cardEntries = Object.entries(cards).sort((a, b) => (b[1].close - a[1].close) || a[0].localeCompare(b[0]));
+      const totalCcDue = cardEntries.reduce((s, [, c]) => s + c.close, 0);
+      const ccBadge = document.getElementById('totalCcDue');
+      if (!cardEntries.length) {
+        ccBadge.textContent = 'None';
+        ccBadge.className = 'badge';
+        document.getElementById('ccBalTable').innerHTML =
+          '<p style="color:var(--muted); font-size:0.78rem;">Log an Opening Balance (<strong>Credit Card / Bill Due</strong>), a Credit Card expense, or a linked <strong>Card Settlement</strong> to track bills per card.</p>';
+      } else {
+        if (totalCcDue > 0) {
+          ccBadge.textContent = `${formatINR(totalCcDue)} due`;
+          ccBadge.className = 'badge badge-amber';
+        } else if (totalCcDue === 0) {
+          ccBadge.textContent = 'All settled';
+          ccBadge.className = 'badge badge-green';
+        } else {
+          ccBadge.textContent = `${formatINR(Math.abs(totalCcDue))} credit`;
+          ccBadge.className = 'badge badge-green';
+        }
+
+        const netLiquid = totalBankClose - totalCcDue;
+        document.getElementById('ccBalTable').innerHTML = `
+          <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse;">
+              <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
+                <th style="padding:4px 4px 4px 0;">Card</th>
+                <th style="text-align:right; padding:4px 4px;">Open</th>
+                <th style="text-align:right; padding:4px 4px;">Charged</th>
+                <th style="text-align:right; padding:4px 4px;">Paid</th>
+                <th style="text-align:right; padding:4px 0 4px 4px;">Due</th>
+              </tr>
+              ${cardEntries.map(([name, c]) => `
+                <tr style="border-bottom:1px solid var(--bg);">
+                  <td style="padding:5px 4px 5px 0; font-weight:600;">${name}</td>
+                  <td style="text-align:right; padding:5px 4px; color:var(--muted);">${formatINR(c.open)}</td>
+                  <td style="text-align:right; padding:5px 4px;">${formatINR(c.charges)}</td>
+                  <td style="text-align:right; padding:5px 4px; color:var(--green);">${formatINR(c.paid)}</td>
+                  <td style="text-align:right; padding:5px 0 5px 4px; font-weight:700;" class="${c.close > 0 ? 'red-val' : 'green-val'}">${formatINR(c.close)}</td>
+                </tr>`).join('')}
+            </table>
+          </div>
+          <div style="display:flex; justify-content:space-between; padding-top:7px; margin-top:4px; border-top:1px solid var(--border); font-size:0.75rem;">
+            <span style="color:var(--muted);">Net Liquid (Bank Cash − Total Due)</span>
+            <strong class="${netLiquid < 0 ? 'red-val' : 'green-val'}">${formatINR(netLiquid)}</strong>
+          </div>`;
+      }
 
       const totalInvAll = INV_OPTIONS.reduce((s, k) => s + invs[k].total, 0);
       document.getElementById('totalInvBal').textContent = formatINR(totalInvAll);
@@ -1763,10 +2034,11 @@
       const allTimeNeeds = valid.filter(e => e.debit > 0 && NEEDS_CATS.includes(e.category)).reduce((s, e) => s + e.debit, 0);
       const avgMonthlyNeeds = allTimeNeeds / activeMonthsAll;
       const runwayMonths = avgMonthlyNeeds > 0 ? (totalBankClose / avgMonthlyNeeds) : 0;
+      const runwayStr = privacyMode ? '••' : runwayMonths.toFixed(1);
 
       const runwayBadge = document.getElementById('runwayBadge');
       if (avgMonthlyNeeds > 0) {
-        runwayBadge.textContent = `${runwayMonths.toFixed(1)} mo runway`;
+        runwayBadge.textContent = `${runwayStr} mo runway`;
         runwayBadge.className = `badge ${runwayMonths < 3 ? 'badge-red' : (runwayMonths < 6 ? 'badge-amber' : 'badge-green')}`;
       } else {
         runwayBadge.textContent = 'Log essentials';
@@ -1775,15 +2047,15 @@
 
       document.getElementById('needsWantsContent').innerHTML = totalOpDebit > 0
         ? `<div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-bottom:6px;">
-            <span>Essentials: <strong class="green-val">${formatINR(needsSum)}</strong> (${needsPct}%)</span>
-            <span>Wants: <strong class="${wantsCls}">${formatINR(wantsSum)}</strong> (${wantsPct}%)</span>
+            <span>Essentials: <strong class="green-val">${formatINR(needsSum)}</strong> (${formatPct(needsPct)})</span>
+            <span>Wants: <strong class="${wantsCls}">${formatINR(wantsSum)}</strong> (${formatPct(wantsPct)})</span>
           </div>
           <div style="display:flex; height:11px; border-radius:6px; overflow:hidden; background:var(--bg); margin-bottom:8px;">
             <div style="width:${needsPct}%; background:var(--green);"></div>
             <div style="width:${wantsPct}%; background:${wantsColor};"></div>
           </div>
           <div style="font-size:0.73rem; color:var(--muted);">
-            Avg Monthly Essentials: ${formatINR(avgMonthlyNeeds)} • Cash Runway: ${runwayMonths.toFixed(1)} months
+            Avg Monthly Essentials: ${formatINR(avgMonthlyNeeds)} • Cash Runway: ${runwayStr} months
           </div>`
         : '<p style="font-size:0.8rem; color:var(--muted);">Log operating expenses to see Needs vs. Wants.</p>';
 
@@ -1838,11 +2110,11 @@
             <div style="background:var(--bg); padding:9px; border-radius:8px;">
               <div class="card-label">Small-Ticket (≤ ₹500)</div>
               <div class="${microCls}" style="font-weight:700; font-size:0.95rem;">${formatINR(microSum)}</div>
-              <div style="font-size:0.72rem; color:var(--muted);">${microRows.length} txns (${microPct.toFixed(0)}% of spend)</div>
+              <div style="font-size:0.72rem; color:var(--muted);">${microRows.length} txns (${formatPct(microPct)} of spend)</div>
             </div>
             <div style="background:var(--bg); padding:9px; border-radius:8px;">
               <div class="card-label">Weekend (Fri–Sun)</div>
-              <div class="${wkndCls}" style="font-weight:700; font-size:0.95rem;">${formatINR(wkndSum)} (${wkndPct}%)</div>
+              <div class="${wkndCls}" style="font-weight:700; font-size:0.95rem;">${formatINR(wkndSum)} (${formatPct(wkndPct)})</div>
               <div style="font-size:0.72rem; color:var(--muted);">Weekday: ${formatINR(wkdySum)}</div>
             </div>
           </div>`
@@ -1859,7 +2131,7 @@
       const retEl = document.getElementById('garRet');
       retEl.textContent = formatINR(ret);
       retEl.className = ret < 0 ? 'red-val' : (rate < 20 ? 'amber-val' : 'green-val');
-      document.getElementById('garRate').textContent = gross > 0 ? `${rate.toFixed(1)}% retained` : 'No earnings logged';
+      document.getElementById('garRate').textContent = gross > 0 ? `${formatPct(rate, 1)} retained` : 'No earnings logged';
 
       if (isMultiMonth) {
         document.getElementById('dashRunRate').textContent = `${spec.label} Cumulative (${currRows.length} operating entries)`;
@@ -1903,7 +2175,7 @@
               <div style="margin-bottom:8px;">
                 <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-bottom:2px;">
                   <span>${cat}</span>
-                  <span><strong>${formatINR(amt)}</strong> <span style="color:var(--muted);">(${pctNum.toFixed(1)}%)</span></span>
+                  <span><strong>${formatINR(amt)}</strong> <span style="color:var(--muted);">(${formatPct(pctNum, 1)})</span></span>
                 </div>
                 <div style="background:var(--bg); border-radius:6px; height:10px; overflow:hidden;">
                   <div style="width:${width}%; height:100%; background:${barColor}; border-radius:6px;"></div>
@@ -2003,7 +2275,7 @@
         } else {
           account = openCat;
         }
-      } else {
+      } else if (!document.getElementById('accountFieldWrap').classList.contains('hidden')) {
         const rawAccount = document.getElementById('account').value;
         const customAccVal = document.getElementById('customAccount').value.trim();
         if (rawAccount === 'Other' && !customAccVal) {
@@ -2039,6 +2311,16 @@
         broker = rawBroker === 'Other' ? customBrokerVal : rawBroker;
       }
 
+      let card = '';
+      if (!document.getElementById('cardWrap').classList.contains('hidden')) {
+        const rawCard = document.getElementById('card').value;
+        const customCardVal = document.getElementById('customCard').value.trim();
+        if (rawCard === 'Other' && !customCardVal) {
+          return setStatus('status', 'Enter a credit card name.', 'red');
+        }
+        card = rawCard === 'Other' ? customCardVal : rawCard;
+      }
+
       const isCredit = ['Income', 'Opening Balance', 'Reimbursement Received', 'Investment Redemption'].includes(type);
       const debit = isCredit ? 0 : amount;
       const credit = isCredit ? amount : 0;
@@ -2056,6 +2338,7 @@
         account,
         toAccount,
         broker,
+        card,
         investedAmt: type === 'Investment Redemption' ? investedAmt : 0,
         holdingTerm,
         category: finalCategory,
@@ -2090,6 +2373,7 @@
           toggleCustomCategory();
           toggleCustomAccount(false);
           toggleCustomBroker(false);
+          toggleCustomCard(false);
           syncFormByType();
           setStatus('status', 'Encrypted & saved!', 'green');
         }
@@ -2202,6 +2486,7 @@
             account: bank,
             toAccount: '',
             broker: '',
+            card: '',
             investedAmt: 0,
             holdingTerm: '',
             category: 'Other',
@@ -2255,6 +2540,7 @@
             account: bank,
             toAccount: '',
             broker: '',
+            card: '',
             investedAmt: 0,
             holdingTerm: '',
             category: 'Other',
@@ -2364,10 +2650,10 @@
         return setStatus('exportStatus', 'No entries found for that selection.', 'red');
       }
 
-      const headers = ['Date', 'Debit', 'Credit', 'Account', 'To Account', 'Broker', 'Invested Value', 'Holding Term', 'Category', 'Payment Mode', 'Notes', 'Type', 'Source', 'Ref'];
+      const headers = ['Date', 'Debit', 'Credit', 'Account', 'To Account', 'Broker', 'Credit Card', 'Invested Value', 'Holding Term', 'Category', 'Payment Mode', 'Notes', 'Type', 'Source', 'Ref'];
       const rows = list.map(e =>
         [
-          e.date, e.debit, e.credit, e.account || '', e.toAccount || '', e.broker || '',
+          e.date, e.debit, e.credit, e.account || '', e.toAccount || '', e.broker || '', e.card || '',
           e.investedAmt || '', e.holdingTerm || '',
           e.category, e.mode, `"${(e.notes || '').replace(/"/g, '""')}"`, e.type, e.source, e.ref
         ].join(',')
