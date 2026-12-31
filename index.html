@@ -304,18 +304,8 @@
 
       <div id="catModeRow" class="row-2">
         <div id="categoryWrap">
-          <label for="category">Category</label>
-          <select id="category" onchange="toggleCustomCategory()">
-            <option value="Food & Dining">Food & Dining</option>
-            <option value="Commute & Fuel">Commute & Fuel</option>
-            <option value="Groceries">Groceries</option>
-            <option value="Bills & Utilities">Bills & Utilities</option>
-            <option value="Subscriptions">Subscriptions</option>
-            <option value="Family & Kids">Family & Kids</option>
-            <option value="Shopping">Shopping</option>
-            <option value="Salary / Bonus">Salary / Bonus</option>
-            <option value="Other">Other</option>
-          </select>
+          <label for="category" id="categoryLabel">Expense Category</label>
+          <select id="category" onchange="toggleCustomCategory()"></select>
           <input
             type="text"
             id="customCategory"
@@ -337,7 +327,7 @@
       </div>
 
       <label for="notes">Notes / Vendor</label>
-      <input type="text" id="notes" placeholder="e.g., Petrol, Nifty 50 SIP, Swiggy" />
+      <input type="text" id="notes" placeholder="e.g., Petrol, Swiggy, Groceries" />
 
       <button type="submit" class="primary" id="submitBtn">Encrypt & Save</button>
       <div id="editActionsWrap" class="row-2 hidden" style="margin-top:8px;">
@@ -622,10 +612,14 @@
     const CC_ELIGIBLE_TYPES = ['Expense', 'Reimbursable Expense', 'Investment'];
     const EQUITY_ASSETS = ['Mutual Funds', 'Stocks'];
     const NEEDS_CATS = ['Groceries', 'Bills & Utilities', 'Commute & Fuel', 'Family & Kids'];
-    const STANDARD_CATS = [
+    const EXPENSE_CATS = [
       'Food & Dining', 'Commute & Fuel', 'Groceries', 'Bills & Utilities',
-      'Subscriptions', 'Family & Kids', 'Shopping', 'Salary / Bonus', 'Other'
+      'Subscriptions', 'Family & Kids', 'Shopping', 'Tithe / Giving', 'Other'
     ];
+    const INCOME_CATS = [
+      'Salary / Bonus', 'Side Hustle', 'Gift', 'Interest / Dividend', 'Other'
+    ];
+    const GIVING_CAT_REGEX = /\b(tithe|tithing|offering|charity|donation|giving|zakat|daan)\b/i;
     const NON_OPERATING_TYPES = [
       'Card Settlement', 'Self Transfer', 'Investment', 'Investment Redemption',
       'Opening Balance', 'Reimbursable Expense', 'Reimbursement Received'
@@ -646,6 +640,7 @@
     let decryptedEntries = [];
     let stagedRows = [];
     let editingRef = null;
+    let lastCategoryType = null;
 
     const enc = new TextEncoder();
     const dec = new TextDecoder();
@@ -657,6 +652,27 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function isGivingCategory(cat) {
+      return GIVING_CAT_REGEX.test(String(cat || ''));
+    }
+
+    function getCategoriesForType(type) {
+      return type === 'Income' ? INCOME_CATS : EXPENSE_CATS;
+    }
+
+    function populateCategoryDropdown(type, preferredValue = null) {
+      const sel = document.getElementById('category');
+      const cats = getCategoriesForType(type);
+      const prev = preferredValue !== null ? preferredValue : sel.value;
+      sel.innerHTML = cats.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+      if (prev && cats.includes(prev)) {
+        sel.value = prev;
+      } else {
+        sel.value = cats[0];
+      }
+      toggleCustomCategory();
     }
 
     function syncPrivacyBtn() {
@@ -983,6 +999,7 @@
       const modeWrap = document.getElementById('modeWrap');
       const modeSel = document.getElementById('mode');
       const ccOpt = modeSel.querySelector('option[value="Credit Card"]');
+      const notesInput = document.getElementById('notes');
       const banks = getKnownBanks();
 
       openWrap.classList.toggle('hidden', type !== 'Opening Balance');
@@ -995,7 +1012,18 @@
       modeWrap.classList.toggle('hidden', !showMode);
       catModeRow.classList.toggle('hidden', !showCat && !showMode);
       catModeRow.className = (!showCat && !showMode) ? 'hidden' : ((showCat && showMode) ? 'row-2' : 'row-1');
-      toggleCustomCategory();
+
+      if (showCat) {
+        document.getElementById('categoryLabel').textContent =
+          type === 'Income' ? 'Income Category' : 'Expense Category';
+        document.getElementById('customCategory').placeholder =
+          type === 'Income' ? 'Enter custom income source...' : 'Enter custom category...';
+        const switchedType = type !== lastCategoryType;
+        populateCategoryDropdown(type, switchedType ? '' : null);
+        lastCategoryType = type;
+      } else {
+        toggleCustomCategory();
+      }
 
       if (ccOpt) {
         const allowCc = CC_ELIGIBLE_TYPES.includes(type);
@@ -1009,41 +1037,50 @@
       if (type === 'Income') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Credit to account</span>';
         accLabel.textContent = 'To Bank / Account';
+        notesInput.placeholder = 'e.g., Monthly Salary, Freelance Project, Gift';
         toWrap.classList.add('hidden');
       } else if (type === 'Self Transfer') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="accent-val">Transfer (Debit → Credit)</span>';
         accLabel.textContent = 'From Bank';
         toLabel.textContent = 'To Bank';
+        notesInput.placeholder = 'e.g., Savings transfer';
         toSel.innerHTML = banks.map(b => `<option value="${escHtml(b)}">${escHtml(b)}</option>`).join('');
         toSel.value = banks[1] || banks[0];
         toWrap.classList.remove('hidden');
       } else if (type === 'Investment') {
         accLabel.textContent = 'From Bank';
         toLabel.textContent = 'Investment Bucket';
+        notesInput.placeholder = 'e.g., Nifty 50 SIP, PPF';
         toSel.innerHTML = INV_OPTIONS.map(i => `<option value="${escHtml(i)}">${escHtml(i)}</option>`).join('');
         toWrap.classList.remove('hidden');
       } else if (type === 'Investment Redemption') {
         amtLabel.innerHTML = 'Redeemed Value (₹) — <span class="green-val">Credit to bank</span>';
         accLabel.textContent = 'Credited To Bank';
         toLabel.textContent = 'From Investment Bucket';
+        notesInput.placeholder = 'e.g., Partial MF withdrawal';
         toSel.innerHTML = INV_OPTIONS.map(i => `<option value="${escHtml(i)}">${escHtml(i)}</option>`).join('');
         toWrap.classList.remove('hidden');
       } else if (type === 'Reimbursable Expense') {
         accLabel.textContent = 'Paid From Bank';
+        notesInput.placeholder = 'e.g., Client lunch, Flight ticket';
         toWrap.classList.add('hidden');
       } else if (type === 'Reimbursement Received') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Credit (Work Payout)</span>';
         accLabel.textContent = 'Credited To Bank';
+        notesInput.placeholder = 'e.g., Travel claim payout';
         toWrap.classList.add('hidden');
       } else if (type === 'Opening Balance') {
         accLabel.textContent = 'Bank Name';
+        notesInput.placeholder = 'e.g., As of today';
         toWrap.classList.add('hidden');
       } else if (type === 'Card Settlement') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="amber-val">Pay card bill from bank</span>';
         accLabel.textContent = 'From Bank';
+        notesInput.placeholder = 'e.g., Monthly card bill payment';
         toWrap.classList.add('hidden');
       } else {
         accLabel.textContent = 'Bank / Account';
+        notesInput.placeholder = 'e.g., Petrol, Swiggy, Groceries';
         toWrap.classList.add('hidden');
       }
 
@@ -1353,14 +1390,6 @@
       document.getElementById('date').value = entry.date || getLocalToday();
       document.getElementById('type').value = entry.type || 'Expense';
 
-      if (entry.type === 'Expense' || entry.type === 'Income') {
-        if (STANDARD_CATS.includes(entry.category)) {
-          document.getElementById('category').value = entry.category;
-        } else {
-          document.getElementById('category').value = 'Other';
-        }
-      }
-
       if (CC_ELIGIBLE_TYPES.includes(entry.type) || entry.type === 'Income') {
         const modeVal = entry.mode || (entry.type === 'Investment' ? 'Net Banking' : 'UPI / GPay');
         document.getElementById('mode').value = (entry.type === 'Income' && modeVal === 'Credit Card') ? 'UPI / GPay' : modeVal;
@@ -1377,8 +1406,16 @@
 
       populateBankDropdowns();
 
-      if ((entry.type === 'Expense' || entry.type === 'Income') && !STANDARD_CATS.includes(entry.category)) {
-        document.getElementById('customCategory').value = entry.category || '';
+      if (entry.type === 'Expense' || entry.type === 'Income') {
+        const validCats = getCategoriesForType(entry.type);
+        if (validCats.includes(entry.category)) {
+          document.getElementById('category').value = entry.category;
+          toggleCustomCategory();
+        } else {
+          document.getElementById('category').value = 'Other';
+          toggleCustomCategory();
+          document.getElementById('customCategory').value = entry.category || '';
+        }
       }
 
       const amt = entry.debit > 0 ? entry.debit : entry.credit;
@@ -1443,7 +1480,6 @@
       editingRef = null;
       document.getElementById('expenseForm').reset();
       setTodayLocal();
-      toggleCustomCategory();
       toggleCustomAccount(false);
       toggleCustomBroker(false);
       toggleCustomCard(false);
@@ -1675,12 +1711,13 @@
       }, {});
     }
 
-    function renderDelta(curr, prev) {
+    function renderDelta(curr, prev, neutral = false) {
       if (privacyMode) return '<span style="color:var(--muted); font-weight:600;">••%</span>';
-      if (!prev) return curr > 0 ? '<span class="amber-val" style="font-weight:600;">New</span>' : '—';
+      if (!prev) return curr > 0 ? `<span class="${neutral ? '' : 'amber-val'}" style="font-weight:600;${neutral ? ' color:var(--muted);' : ''}">New</span>` : '—';
       const pct = ((curr - prev) / prev) * 100;
-      const cls = pct > 15 ? 'red-val' : (pct > 0 ? 'amber-val' : 'green-val');
-      return `<span class="${cls}" style="font-weight:600;">${pct > 0 ? '+' : ''}${pct.toFixed(0)}%</span>`;
+      const cls = neutral ? '' : (pct > 15 ? 'red-val' : (pct > 0 ? 'amber-val' : 'green-val'));
+      const style = neutral ? 'font-weight:600; color:var(--muted);' : 'font-weight:600;';
+      return `<span class="${cls}" style="${style}">${pct > 0 ? '+' : ''}${pct.toFixed(0)}%</span>`;
     }
 
     function computeBalances(spec) {
@@ -2113,15 +2150,17 @@
       const currRows = valid.filter(e => isDateInSpec(e.date, spec));
       const prevRows = isMultiMonth ? [] : valid.filter(e => getMonthKey(e.date) === prevYm);
       const opDebits = currRows.filter(e => e.debit > 0);
+      const nonGivingDebits = opDebits.filter(e => !isGivingCategory(e.category));
+      const totalOpDebit = opDebits.reduce((s, e) => s + e.debit, 0);
       const activeMonthsInPeriod = Math.max(1, new Set(currRows.map(e => getMonthKey(e.date)).filter(Boolean)).size);
       const activeMonthsAll = Math.max(1, new Set(valid.map(e => getMonthKey(e.date)).filter(Boolean)).size);
 
-      // Needs vs Wants + Emergency Runway
-      const needsSum = opDebits.filter(e => NEEDS_CATS.includes(e.category)).reduce((s, e) => s + e.debit, 0);
-      const wantsSum = opDebits.filter(e => !NEEDS_CATS.includes(e.category)).reduce((s, e) => s + e.debit, 0);
-      const totalOpDebit = needsSum + wantsSum;
-      const needsPct = totalOpDebit > 0 ? Math.round((needsSum / totalOpDebit) * 100) : 0;
-      const wantsPct = totalOpDebit > 0 ? (100 - needsPct) : 0;
+      // Needs vs Wants + Emergency Runway (giving kept quietly outside living Wants)
+      const needsSum = nonGivingDebits.filter(e => NEEDS_CATS.includes(e.category)).reduce((s, e) => s + e.debit, 0);
+      const wantsSum = nonGivingDebits.filter(e => !NEEDS_CATS.includes(e.category)).reduce((s, e) => s + e.debit, 0);
+      const totalLiveDebit = needsSum + wantsSum;
+      const needsPct = totalLiveDebit > 0 ? Math.round((needsSum / totalLiveDebit) * 100) : 0;
+      const wantsPct = totalLiveDebit > 0 ? (100 - needsPct) : 0;
       const wantsColor = wantsPct > 45 ? 'var(--red)' : (wantsPct >= 30 ? 'var(--amber)' : 'var(--green)');
       const wantsCls = wantsPct > 45 ? 'red-val' : (wantsPct >= 30 ? 'amber-val' : 'green-val');
 
@@ -2139,7 +2178,7 @@
         runwayBadge.className = 'badge';
       }
 
-      document.getElementById('needsWantsContent').innerHTML = totalOpDebit > 0
+      document.getElementById('needsWantsContent').innerHTML = totalLiveDebit > 0
         ? `<div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-bottom:6px;">
             <span>Essentials: <strong class="green-val">${formatINR(needsSum)}</strong> (${formatPct(needsPct)})</span>
             <span>Wants: <strong class="${wantsCls}">${formatINR(wantsSum)}</strong> (${formatPct(wantsPct)})</span>
@@ -2153,9 +2192,9 @@
           </div>`
         : '<p style="font-size:0.8rem; color:var(--muted);">Log operating expenses to see Needs vs. Wants.</p>';
 
-      // Curb & Invest SIP Suggestions
+      // Curb & Invest SIP Suggestions (never flags giving categories)
       const wantsByCat = Object.entries(
-        groupSum(opDebits.filter(e => !NEEDS_CATS.includes(e.category)), e => e.category, 'debit')
+        groupSum(nonGivingDebits.filter(e => !NEEDS_CATS.includes(e.category)), e => e.category, 'debit')
       ).sort((a, b) => b[1] - a[1]);
 
       const subTotalPeriod = opDebits.filter(e => e.category === 'Subscriptions').reduce((s, e) => s + e.debit, 0);
@@ -2184,22 +2223,23 @@
           '<p style="font-size:0.8rem; color:var(--muted);">No discretionary spends in this period to flag.</p>';
       }
 
-      // Small-Ticket & Weekend Leak Tracker
-      const microRows = opDebits.filter(e => e.debit <= 500);
+      // Small-Ticket & Weekend Leak Tracker (excludes giving categories)
+      const totalLeakDebit = nonGivingDebits.reduce((s, e) => s + e.debit, 0);
+      const microRows = nonGivingDebits.filter(e => e.debit <= 500);
       const microSum = microRows.reduce((s, e) => s + e.debit, 0);
-      const microPct = totalOpDebit > 0 ? (microSum / totalOpDebit) * 100 : 0;
+      const microPct = totalLeakDebit > 0 ? (microSum / totalLeakDebit) * 100 : 0;
       const microCls = microPct > 20 ? 'red-val' : (microPct >= 10 ? 'amber-val' : 'green-val');
 
       let wkndSum = 0, wkdySum = 0;
-      for (const e of opDebits) {
+      for (const e of nonGivingDebits) {
         const day = new Date(e.date + 'T00:00:00').getDay();
         if (day === 0 || day === 5 || day === 6) wkndSum += e.debit;
         else wkdySum += e.debit;
       }
-      const wkndPct = totalOpDebit > 0 ? Math.round((wkndSum / totalOpDebit) * 100) : 0;
+      const wkndPct = totalLeakDebit > 0 ? Math.round((wkndSum / totalLeakDebit) * 100) : 0;
       const wkndCls = wkndPct > 50 ? 'red-val' : (wkndPct >= 35 ? 'amber-val' : 'green-val');
 
-      document.getElementById('leakTrackerContent').innerHTML = totalOpDebit > 0
+      document.getElementById('leakTrackerContent').innerHTML = totalLeakDebit > 0
         ? `<div class="row-2">
             <div style="background:var(--bg); padding:9px; border-radius:8px;">
               <div class="card-label">Small-Ticket (≤ ₹500)</div>
@@ -2247,7 +2287,7 @@
         document.getElementById('momDelta').innerHTML = renderDelta(alloc, prevAlloc);
       }
 
-      // Category Spend Bars (RAG Colored)
+      // Category Spend Bars (neutral slate for giving categories)
       const catCurr = groupSum(opDebits, e => e.category, 'debit');
       const catPrev = groupSum(prevRows.filter(e => e.debit > 0), e => e.category, 'debit');
       const catEntries = Object.entries(catCurr).sort((a, b) => b[1] - a[1]);
@@ -2259,11 +2299,14 @@
             const width = Math.max((amt / maxCat) * 100, 4);
             const prevAmt = catPrev[cat] || 0;
             const momJump = prevAmt > 0 ? ((amt - prevAmt) / prevAmt) * 100 : 0;
-            const isDiscretionary = !NEEDS_CATS.includes(cat);
+            const isGiving = isGivingCategory(cat);
+            const isDiscretionary = !NEEDS_CATS.includes(cat) && !isGiving;
 
-            const barColor = (pctNum >= 30 || (!isMultiMonth && momJump > 15))
-              ? 'var(--red)'
-              : ((isDiscretionary || pctNum >= 15) ? 'var(--amber)' : 'var(--green)');
+            const barColor = isGiving
+              ? 'var(--muted)'
+              : ((pctNum >= 30 || (!isMultiMonth && momJump > 15))
+                ? 'var(--red)'
+                : ((isDiscretionary || pctNum >= 15) ? 'var(--amber)' : 'var(--green)'));
 
             return `
               <div style="margin-bottom:8px;">
@@ -2278,7 +2321,7 @@
           }).join('')
         : '<p style="font-size:0.8rem; color:var(--muted);">No expenses in this period.</p>';
 
-      // Category Comparison
+      // Category Comparison (neutral MoM delta for giving categories)
       const allCats = [...new Set([...Object.keys(catCurr), ...Object.keys(catPrev)])];
       document.getElementById('catMomTable').innerHTML = allCats.length
         ? `<table style="width:100%; border-collapse:collapse;">
@@ -2292,7 +2335,7 @@
               return `<tr style="border-bottom:1px solid var(--bg);">
                 <td style="padding:5px 0;">${escHtml(c)}</td>
                 <td style="text-align:right;">${formatINR(cv)}</td>
-                ${isMultiMonth ? '' : `<td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td><td style="text-align:right;">${renderDelta(cv, pv)}</td>`}
+                ${isMultiMonth ? '' : `<td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td><td style="text-align:right;">${renderDelta(cv, pv, isGivingCategory(c))}</td>`}
               </tr>`;
             }).join('')}
           </table>`
@@ -2468,7 +2511,6 @@
           render();
           document.getElementById('expenseForm').reset();
           setTodayLocal();
-          toggleCustomCategory();
           toggleCustomAccount(false);
           toggleCustomBroker(false);
           toggleCustomCard(false);
