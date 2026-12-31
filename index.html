@@ -213,13 +213,25 @@
             <option value="Expense">Expense</option>
             <option value="Income">Income</option>
             <option value="Self Transfer">Self Transfer</option>
-            <option value="Investment">Investment (MF / Stocks)</option>
+            <option value="Investment">Investment (MF / Stocks / FD)</option>
             <option value="Reimbursable Expense">Reimbursable Expense</option>
             <option value="Reimbursement Received">Reimbursement Received</option>
             <option value="Card Settlement">Card Settlement</option>
             <option value="Opening Balance">Opening Balance</option>
           </select>
         </div>
+      </div>
+
+      <!-- Shown ONLY when Opening Balance is selected -->
+      <div id="openingCatWrap" class="hidden">
+        <label for="openingCategory">Institution Category</label>
+        <select id="openingCategory" onchange="syncOpeningCategory()">
+          <option value="Bank Account">Bank Account</option>
+          <option value="Cash / Wallet">Cash / Wallet</option>
+          <option value="Mutual Funds">Mutual Funds</option>
+          <option value="Stocks">Stocks</option>
+          <option value="FD / Debt / PF">FD / Debt / PF</option>
+        </select>
       </div>
 
       <div class="row-2">
@@ -229,10 +241,10 @@
           </label>
           <input type="number" id="amount" step="0.01" min="0" placeholder="0" required />
         </div>
-        <div>
+        <div id="accountFieldWrap">
           <label for="account" id="accountLabel">Bank / Account</label>
-          <select id="account" onchange="toggleCustomAccount()"></select>
-          <input type="text" id="customAccount" placeholder="e.g., HDFC, ICICI, Zerodha..." class="hidden" style="margin-top:-4px;" />
+          <select id="account" onchange="toggleCustomAccount(true)"></select>
+          <input type="text" id="customAccount" placeholder="e.g., HDFC, ICICI, SBI..." class="hidden" style="margin-top:-4px;" />
         </div>
       </div>
 
@@ -277,7 +289,7 @@
       </div>
 
       <label for="notes">Notes / Vendor</label>
-      <input type="text" id="notes" placeholder="e.g., Petrol, Nifty 50 SIP, Client lunch, Swiggy" />
+      <input type="text" id="notes" placeholder="e.g., Petrol, Nifty 50 SIP, Zerodha baseline, Swiggy" />
 
       <button type="submit" class="primary" id="submitBtn">Encrypt & Save</button>
       <div id="editActionsWrap" class="row-2 hidden" style="margin-top:8px;">
@@ -345,7 +357,7 @@
       <!-- Investments -->
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
-          <h3 style="font-size:0.9rem; color:var(--muted);">Investments (MF & Stocks)</h3>
+          <h3 style="font-size:0.9rem; color:var(--muted);">Investments (Invested Capital)</h3>
           <span id="totalInvBal" style="font-size:1.05rem; font-weight:700; color:var(--green);">₹0</span>
         </div>
         <div id="invTable" style="font-size:0.78rem;"></div>
@@ -510,8 +522,9 @@
     // ================================
 
     const TOKEN_STORAGE_KEY = 'expense_tracker_api_token';
+    const VAULT_SALT_ID = '__VAULT_SALT__';
     const DEFAULT_BANKS = ['Cash / Wallet'];
-    const INV_OPTIONS = ['Mutual Funds', 'Stocks'];
+    const INV_OPTIONS = ['Mutual Funds', 'Stocks', 'FD / Debt / PF'];
     const NEEDS_CATS = ['Groceries', 'Bills & Utilities', 'Commute & Fuel', 'Family & Kids'];
     const STANDARD_CATS = [
       'Food & Dining', 'Commute & Fuel', 'Groceries', 'Bills & Utilities',
@@ -524,7 +537,7 @@
 
     let apiToken = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
     let currentUser = 'Nelson';
-    let vaultKey = null;
+    let vaultCryptoKey = null;
     let decryptedEntries = [];
     let stagedRows = [];
     let editingRef = null;
@@ -568,9 +581,8 @@
       const prevAcc = accSel.value;
       accSel.innerHTML =
         banks.map(b => `<option value="${b}">${b}</option>`).join('') +
-        INV_OPTIONS.map(i => `<option value="${i}" class="inv-opt hidden">${i}</option>`).join('') +
         `<option value="Other">+ Add New Bank / Institution...</option>`;
-      if (prevAcc && [...banks, ...INV_OPTIONS, 'Other'].includes(prevAcc)) {
+      if (prevAcc && [...banks, 'Other'].includes(prevAcc)) {
         accSel.value = prevAcc;
       }
 
@@ -614,30 +626,56 @@
       if (!isOther) customInput.value = '';
     }
 
-    function toggleCustomAccount() {
-      const isOther = document.getElementById('account').value === 'Other';
+    function toggleCustomAccount(shouldFocus = false) {
+      const accWrapHidden = document.getElementById('accountFieldWrap').classList.contains('hidden');
+      const isOther = !accWrapHidden && document.getElementById('account').value === 'Other';
       const customEl = document.getElementById('customAccount');
       customEl.classList.toggle('hidden', !isOther);
       customEl.required = isOther;
-      if (!isOther) customEl.value = '';
+      if (!isOther) {
+        customEl.value = '';
+      } else if (shouldFocus) {
+        customEl.focus();
+      }
+    }
+
+    function syncOpeningCategory() {
+      const type = document.getElementById('type').value;
+      const openCat = document.getElementById('openingCategory').value;
+      const accWrap = document.getElementById('accountFieldWrap');
+      const accSel = document.getElementById('account');
+
+      if (type !== 'Opening Balance') {
+        accWrap.classList.remove('hidden');
+        toggleCustomAccount(false);
+        return;
+      }
+
+      if (openCat === 'Bank Account') {
+        accWrap.classList.remove('hidden');
+        if (accSel.value === 'Cash / Wallet') {
+          const banks = getKnownBanks().filter(b => b !== 'Cash / Wallet');
+          accSel.value = banks.length ? banks[0] : 'Other';
+        }
+        toggleCustomAccount(accSel.value === 'Other');
+      } else {
+        accWrap.classList.add('hidden');
+        toggleCustomAccount(false);
+      }
     }
 
     function syncFormByType() {
       const type = document.getElementById('type').value;
       const amtLabel = document.getElementById('amountLabel');
       const accLabel = document.getElementById('accountLabel');
+      const openWrap = document.getElementById('openingCatWrap');
       const toWrap = document.getElementById('toAccountWrap');
       const toLabel = document.getElementById('toAccountLabel');
       const toSel = document.getElementById('toAccount');
       const catRow = document.getElementById('catModeRow');
       const banks = getKnownBanks();
 
-      document.querySelectorAll('.inv-opt').forEach(opt => {
-        opt.classList.toggle('hidden', type !== 'Opening Balance');
-      });
-      if (type !== 'Opening Balance' && INV_OPTIONS.includes(document.getElementById('account').value)) {
-        document.getElementById('account').value = banks[0];
-      }
+      openWrap.classList.toggle('hidden', type !== 'Opening Balance');
 
       if (type === 'Income') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Credit to account</span>';
@@ -671,7 +709,7 @@
         catRow.classList.add('hidden');
       } else if (type === 'Opening Balance') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Opening Balance</span>';
-        accLabel.textContent = 'Bank / Portfolio';
+        accLabel.textContent = 'Bank Name';
         toWrap.classList.add('hidden');
         catRow.classList.add('hidden');
       } else if (type === 'Card Settlement') {
@@ -685,9 +723,21 @@
         toWrap.classList.add('hidden');
         catRow.classList.remove('hidden');
       }
+
+      syncOpeningCategory();
     }
 
-    // --- Web Crypto AES-256-GCM ---
+    // --- Web Crypto AES-256-GCM (v2: Once-Per-Login Key + v1 Legacy Support) ---
+    function bytesToB64(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    function b64ToBytes(b64) {
+      return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    }
+
     async function deriveKey(passphrase, salt) {
       const baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
       return crypto.subtle.deriveKey(
@@ -699,25 +749,30 @@
       );
     }
 
-    async function encryptPayload(obj, passphrase) {
-      const salt = crypto.getRandomValues(new Uint8Array(16));
+    async function encryptPayload(obj, cryptoKey) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const key = await deriveKey(passphrase, salt);
-      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)));
-      const combined = new Uint8Array(salt.length + iv.length + cipher.byteLength);
-      combined.set(salt, 0);
-      combined.set(iv, salt.length);
-      combined.set(new Uint8Array(cipher), salt.length + iv.length);
-      return btoa(String.fromCharCode(...combined));
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, enc.encode(JSON.stringify(obj)));
+      const combined = new Uint8Array(iv.length + cipher.byteLength);
+      combined.set(iv, 0);
+      combined.set(new Uint8Array(cipher), iv.length);
+      return 'v2:' + bytesToB64(combined);
     }
 
-    async function decryptPayload(b64, passphrase) {
-      const data = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    async function decryptPayload(payloadStr, cryptoKey, passphraseForLegacy) {
+      if (payloadStr.startsWith('v2:')) {
+        const data = b64ToBytes(payloadStr.slice(3));
+        const iv = data.slice(0, 12);
+        const cipher = data.slice(12);
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, cipher);
+        return JSON.parse(dec.decode(plain));
+      }
+      // Backward-compatible v1 (per-row salt)
+      const data = b64ToBytes(payloadStr);
       const salt = data.slice(0, 16);
       const iv = data.slice(16, 28);
       const cipher = data.slice(28);
-      const key = await deriveKey(passphrase, salt);
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+      const legacyKey = await deriveKey(passphraseForLegacy, salt);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, legacyKey, cipher);
       return JSON.parse(dec.decode(plain));
     }
 
@@ -774,13 +829,27 @@
         document.getElementById('apiTokenInput').value = '';
         syncTokenUI();
 
+        const saltRow = rows.find(r => r.id === VAULT_SALT_ID);
+        const dataRows = rows.filter(r => r.id !== VAULT_SALT_ID);
+
+        const vaultSalt = saltRow
+          ? b64ToBytes(saltRow.payload)
+          : crypto.getRandomValues(new Uint8Array(16));
+
+        const derivedKey = await deriveKey(pass, vaultSalt);
+
         const decoded = [];
-        for (const r of rows) {
-          const item = await decryptPayload(r.payload, pass);
+        for (const r of dataRows) {
+          const item = await decryptPayload(r.payload, derivedKey, pass);
           if (!item.ref) item.ref = r.id;
           decoded.push(item);
         }
-        vaultKey = pass;
+
+        if (!saltRow) {
+          await saveEncryptedToServer([{ id: VAULT_SALT_ID, payload: bytesToB64(vaultSalt) }]);
+        }
+
+        vaultCryptoKey = derivedKey;
         decryptedEntries = decoded;
         populateBankDropdowns();
         document.getElementById('unlockView').classList.add('hidden');
@@ -802,7 +871,7 @@
     }
 
     function lockVault() {
-      vaultKey = null;
+      vaultCryptoKey = null;
       decryptedEntries = [];
       stagedRows = [];
       cancelEdit();
@@ -915,14 +984,26 @@
       const amt = entry.debit > 0 ? entry.debit : entry.credit;
       document.getElementById('amount').value = amt || '';
 
-      const accSel = document.getElementById('account');
-      if ([...accSel.options].some(o => o.value === entry.account)) {
-        accSel.value = entry.account;
-        toggleCustomAccount();
-      } else if (entry.account) {
-        accSel.value = 'Other';
-        toggleCustomAccount();
-        document.getElementById('customAccount').value = entry.account;
+      if (entry.type === 'Opening Balance') {
+        const openCatSel = document.getElementById('openingCategory');
+        if (INV_OPTIONS.includes(entry.account) || entry.account === 'Cash / Wallet') {
+          openCatSel.value = entry.account;
+        } else {
+          openCatSel.value = 'Bank Account';
+        }
+        syncOpeningCategory();
+      }
+
+      if (!document.getElementById('accountFieldWrap').classList.contains('hidden')) {
+        const accSel = document.getElementById('account');
+        if ([...accSel.options].some(o => o.value === entry.account)) {
+          accSel.value = entry.account;
+          toggleCustomAccount(false);
+        } else if (entry.account) {
+          accSel.value = 'Other';
+          toggleCustomAccount(false);
+          document.getElementById('customAccount').value = entry.account;
+        }
       }
 
       if (entry.toAccount) {
@@ -956,7 +1037,7 @@
       document.getElementById('expenseForm').reset();
       setTodayLocal();
       toggleCustomCategory();
-      toggleCustomAccount();
+      toggleCustomAccount(false);
       syncFormByType();
       document.getElementById('submitBtn').textContent = 'Encrypt & Save';
       document.getElementById('editActionsWrap').classList.add('hidden');
@@ -1026,7 +1107,8 @@
     function computeBalances(period) {
       const isAll = period === 'ALL';
       const banks = {};
-      const invs = { 'Mutual Funds': { period: 0, total: 0 }, 'Stocks': { period: 0, total: 0 } };
+      const invs = {};
+      INV_OPTIONS.forEach(k => invs[k] = { period: 0, total: 0 });
       const reimb = { periodSpent: 0, periodRec: 0, allSpent: 0, allRec: 0 };
 
       const ensureBank = (name) => {
@@ -1163,14 +1245,14 @@
           </table>`
         : '<p style="color:var(--muted);">Log an Opening Balance or transaction to see bank balances.</p>';
 
-      const totalInvAll = invs['Mutual Funds'].total + invs['Stocks'].total;
+      const totalInvAll = INV_OPTIONS.reduce((s, k) => s + invs[k].total, 0);
       document.getElementById('totalInvBal').textContent = formatINR(totalInvAll);
       document.getElementById('invTable').innerHTML = `
         <table style="width:100%; border-collapse:collapse;">
           <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
             <th style="padding:4px 0;">Asset</th>
             <th style="text-align:right;">${isAll ? 'Total Added' : period}</th>
-            <th style="text-align:right;">All Time Held</th>
+            <th style="text-align:right;">All Time Invested</th>
           </tr>
           ${INV_OPTIONS.map(k => `
             <tr style="border-bottom:1px solid var(--bg);">
@@ -1435,10 +1517,27 @@
         return setStatus('status', 'Enter a valid amount.', 'red');
       }
 
-      const rawAccount = document.getElementById('account').value;
-      const account = rawAccount === 'Other'
-        ? (document.getElementById('customAccount').value.trim() || 'Other')
-        : rawAccount;
+      let account = '';
+      if (type === 'Opening Balance') {
+        const openCat = document.getElementById('openingCategory').value;
+        if (openCat === 'Bank Account') {
+          const rawAccount = document.getElementById('account').value;
+          const customAccVal = document.getElementById('customAccount').value.trim();
+          if (rawAccount === 'Other' && !customAccVal) {
+            return setStatus('status', 'Enter a bank name.', 'red');
+          }
+          account = rawAccount === 'Other' ? customAccVal : rawAccount;
+        } else {
+          account = openCat;
+        }
+      } else {
+        const rawAccount = document.getElementById('account').value;
+        const customAccVal = document.getElementById('customAccount').value.trim();
+        if (rawAccount === 'Other' && !customAccVal) {
+          return setStatus('status', 'Enter a bank or institution name.', 'red');
+        }
+        account = rawAccount === 'Other' ? customAccVal : rawAccount;
+      }
 
       const needsTo = type === 'Self Transfer' || type === 'Investment';
       const toAccount = needsTo ? document.getElementById('toAccount').value : '';
@@ -1475,7 +1574,7 @@
       setStatus('status', isUpdate ? 'Re-encrypting & updating...' : 'Encrypting & saving...', 'muted');
 
       try {
-        const payload = await encryptPayload(entry, vaultKey);
+        const payload = await encryptPayload(entry, vaultCryptoKey);
         if (isUpdate) {
           await updateEncryptedOnServer(entry.ref, payload);
           const idx = decryptedEntries.findIndex(e => e.ref === entry.ref);
@@ -1492,7 +1591,7 @@
           document.getElementById('expenseForm').reset();
           setTodayLocal();
           toggleCustomCategory();
-          toggleCustomAccount();
+          toggleCustomAccount(false);
           syncFormByType();
           setStatus('status', 'Encrypted & saved!', 'green');
         }
@@ -1570,7 +1669,7 @@
       for (let i = 0; i < stagedRows.length; i++) {
         if (document.getElementById(`stg-${i}`).checked) {
           const { _dup, ...clean } = stagedRows[i];
-          const payload = await encryptPayload(clean, vaultKey);
+          const payload = await encryptPayload(clean, vaultCryptoKey);
           toSave.push({ id: clean.ref, payload });
           plainToSave.push(clean);
         }
