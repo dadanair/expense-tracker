@@ -254,6 +254,13 @@
         <select id="toAccount"></select>
       </div>
 
+      <!-- Shown only for Investment or Investment Opening Balance -->
+      <div id="brokerWrap" class="hidden">
+        <label for="broker">Broker / Platform</label>
+        <select id="broker" onchange="toggleCustomBroker(true)"></select>
+        <input type="text" id="customBroker" placeholder="e.g., Zerodha, Groww, Kuvera..." class="hidden" style="margin-top:-4px;" />
+      </div>
+
       <div id="catModeRow" class="row-2">
         <div>
           <label for="category">Category</label>
@@ -289,7 +296,7 @@
       </div>
 
       <label for="notes">Notes / Vendor</label>
-      <input type="text" id="notes" placeholder="e.g., Petrol, Nifty 50 SIP, Zerodha baseline, Swiggy" />
+      <input type="text" id="notes" placeholder="e.g., Petrol, Nifty 50 SIP, Swiggy" />
 
       <button type="submit" class="primary" id="submitBtn">Encrypt & Save</button>
       <div id="editActionsWrap" class="row-2 hidden" style="margin-top:8px;">
@@ -507,7 +514,7 @@
       <input
         type="text"
         id="txSearch"
-        placeholder="Search by note, bank, category, or date (YYYY-MM-DD)..."
+        placeholder="Search by note, bank, broker, category, or date..."
         oninput="render()"
         style="font-size:0.82rem; padding:8px 10px; margin-bottom:10px;"
       />
@@ -574,6 +581,31 @@
       return Array.from(set);
     }
 
+    function getKnownBrokers() {
+      const set = new Set();
+      for (const e of decryptedEntries) {
+        if (e.broker && e.broker !== 'Other') {
+          set.add(e.broker.trim());
+        }
+      }
+      return Array.from(set);
+    }
+
+    function populateBrokerDropdown() {
+      const brokers = getKnownBrokers();
+      const sel = document.getElementById('broker');
+      const prev = sel.value;
+      sel.innerHTML =
+        brokers.map(b => `<option value="${b}">${b}</option>`).join('') +
+        `<option value="Other">+ Add New Broker / Platform...</option>`;
+      if (prev && [...brokers, 'Other'].includes(prev)) {
+        sel.value = prev;
+      } else {
+        sel.value = brokers.length ? brokers[0] : 'Other';
+      }
+      toggleCustomBroker(false);
+    }
+
     function populateBankDropdowns() {
       const banks = getKnownBanks();
 
@@ -593,6 +625,7 @@
         csvSel.value = prevCsv;
       }
 
+      populateBrokerDropdown();
       syncFormByType();
     }
 
@@ -639,6 +672,27 @@
       }
     }
 
+    function toggleCustomBroker(shouldFocus = false) {
+      const brokerWrapHidden = document.getElementById('brokerWrap').classList.contains('hidden');
+      const isOther = !brokerWrapHidden && document.getElementById('broker').value === 'Other';
+      const customEl = document.getElementById('customBroker');
+      customEl.classList.toggle('hidden', !isOther);
+      customEl.required = isOther;
+      if (!isOther) {
+        customEl.value = '';
+      } else if (shouldFocus) {
+        customEl.focus();
+      }
+    }
+
+    function syncBrokerVisibility() {
+      const type = document.getElementById('type').value;
+      const openCat = document.getElementById('openingCategory').value;
+      const needsBroker = type === 'Investment' || (type === 'Opening Balance' && INV_OPTIONS.includes(openCat));
+      document.getElementById('brokerWrap').classList.toggle('hidden', !needsBroker);
+      toggleCustomBroker(false);
+    }
+
     function syncOpeningCategory() {
       const type = document.getElementById('type').value;
       const openCat = document.getElementById('openingCategory').value;
@@ -648,6 +702,7 @@
       if (type !== 'Opening Balance') {
         accWrap.classList.remove('hidden');
         toggleCustomAccount(false);
+        syncBrokerVisibility();
         return;
       }
 
@@ -662,6 +717,7 @@
         accWrap.classList.add('hidden');
         toggleCustomAccount(false);
       }
+      syncBrokerVisibility();
     }
 
     function syncFormByType() {
@@ -932,7 +988,7 @@
       let list = decryptedEntries.slice().reverse();
       if (q) {
         list = list.filter(e =>
-          `${e.date} ${e.notes || ''} ${e.account || ''} ${e.toAccount || ''} ${e.category || ''} ${e.type || ''}`
+          `${e.date} ${e.notes || ''} ${e.account || ''} ${e.toAccount || ''} ${e.broker || ''} ${e.category || ''} ${e.type || ''}`
             .toLowerCase()
             .includes(q)
         ).slice(0, 30);
@@ -942,7 +998,10 @@
 
       document.getElementById('txList').innerHTML = list.length
         ? list.map(e => {
-            const acctStr = e.toAccount ? `${e.account || 'Bank'} → ${e.toAccount}` : (e.account || e.mode);
+            const brokerTag = e.broker ? ` (${e.broker})` : '';
+            const acctStr = e.toAccount
+              ? `${e.account || 'Bank'} → ${e.toAccount}${brokerTag}`
+              : `${e.account || e.mode}${brokerTag}`;
             let amtHtml = '';
             if (e.type === 'Self Transfer') {
               amtHtml = `<div class="accent-val">${formatINR(e.debit || e.credit)}</div>`;
@@ -1013,6 +1072,18 @@
         }
       }
 
+      if (!document.getElementById('brokerWrap').classList.contains('hidden')) {
+        const brokerSel = document.getElementById('broker');
+        if (entry.broker && [...brokerSel.options].some(o => o.value === entry.broker)) {
+          brokerSel.value = entry.broker;
+          toggleCustomBroker(false);
+        } else if (entry.broker) {
+          brokerSel.value = 'Other';
+          toggleCustomBroker(false);
+          document.getElementById('customBroker').value = entry.broker;
+        }
+      }
+
       if (!NON_OPERATING_TYPES.includes(entry.type)) {
         if (STANDARD_CATS.includes(entry.category)) {
           document.getElementById('category').value = entry.category;
@@ -1038,6 +1109,7 @@
       setTodayLocal();
       toggleCustomCategory();
       toggleCustomAccount(false);
+      toggleCustomBroker(false);
       syncFormByType();
       document.getElementById('submitBtn').textContent = 'Encrypt & Save';
       document.getElementById('editActionsWrap').classList.add('hidden');
@@ -1108,13 +1180,23 @@
       const isAll = period === 'ALL';
       const banks = {};
       const invs = {};
-      INV_OPTIONS.forEach(k => invs[k] = { period: 0, total: 0 });
+      INV_OPTIONS.forEach(k => invs[k] = { period: 0, total: 0, byBroker: {} });
       const reimb = { periodSpent: 0, periodRec: 0, allSpent: 0, allRec: 0 };
 
       const ensureBank = (name) => {
         if (!name || INV_OPTIONS.includes(name)) return null;
         if (!banks[name]) banks[name] = { open: 0, close: 0 };
         return banks[name];
+      };
+
+      const addInv = (asset, brokerName, amt, addToPeriod) => {
+        if (!invs[asset]) return;
+        invs[asset].total += amt;
+        if (addToPeriod) invs[asset].period += amt;
+        const bKey = (brokerName || '').trim() || 'Unspecified';
+        if (!invs[asset].byBroker[bKey]) invs[asset].byBroker[bKey] = { period: 0, total: 0 };
+        invs[asset].byBroker[bKey].total += amt;
+        if (addToPeriod) invs[asset].byBroker[bKey].period += amt;
       };
 
       for (const e of decryptedEntries) {
@@ -1125,13 +1207,11 @@
         const isInPeriod = isAll || ym === period;
 
         if (e.type === 'Opening Balance' && INV_OPTIONS.includes(acc)) {
-          invs[acc].total += amt;
-          if (isAll) invs[acc].period += amt;
+          addInv(acc, e.broker, amt, isAll);
           continue;
         }
         if (e.type === 'Investment' && INV_OPTIONS.includes(e.toAccount)) {
-          invs[e.toAccount].total += amt;
-          if (isInPeriod) invs[e.toAccount].period += amt;
+          addInv(e.toAccount, e.broker, amt, isInPeriod);
         }
         if (e.type === 'Reimbursable Expense') {
           reimb.allSpent += amt;
@@ -1250,16 +1330,26 @@
       document.getElementById('invTable').innerHTML = `
         <table style="width:100%; border-collapse:collapse;">
           <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
-            <th style="padding:4px 0;">Asset</th>
+            <th style="padding:4px 0;">Asset / Broker</th>
             <th style="text-align:right;">${isAll ? 'Total Added' : period}</th>
             <th style="text-align:right;">All Time Invested</th>
           </tr>
-          ${INV_OPTIONS.map(k => `
-            <tr style="border-bottom:1px solid var(--bg);">
-              <td style="padding:5px 0;">${k}</td>
-              <td style="text-align:right; color:var(--muted);">${formatINR(invs[k].period)}</td>
-              <td style="text-align:right; font-weight:600;" class="green-val">${formatINR(invs[k].total)}</td>
-            </tr>`).join('')}
+          ${INV_OPTIONS.map(k => {
+            const brokerRows = Object.entries(invs[k].byBroker)
+              .sort((a, b) => b[1].total - a[1].total)
+              .map(([bName, bData]) => `
+                <tr style="border-bottom:1px solid var(--bg); font-size:0.73rem; color:var(--muted);">
+                  <td style="padding:3px 0 3px 14px;">↳ ${bName}</td>
+                  <td style="text-align:right;">${formatINR(bData.period)}</td>
+                  <td style="text-align:right;">${formatINR(bData.total)}</td>
+                </tr>`).join('');
+            return `
+              <tr style="border-bottom:1px solid var(--bg);">
+                <td style="padding:5px 0; font-weight:600;">${k}</td>
+                <td style="text-align:right; color:var(--muted);">${formatINR(invs[k].period)}</td>
+                <td style="text-align:right; font-weight:600;" class="green-val">${formatINR(invs[k].total)}</td>
+              </tr>${brokerRows}`;
+          }).join('')}
         </table>`;
 
       const allPending = reimb.allSpent - reimb.allRec;
@@ -1545,6 +1635,16 @@
         return setStatus('status', 'From Bank and To Bank cannot be the same.', 'red');
       }
 
+      let broker = '';
+      if (!document.getElementById('brokerWrap').classList.contains('hidden')) {
+        const rawBroker = document.getElementById('broker').value;
+        const customBrokerVal = document.getElementById('customBroker').value.trim();
+        if (rawBroker === 'Other' && !customBrokerVal) {
+          return setStatus('status', 'Enter a broker or platform name.', 'red');
+        }
+        broker = rawBroker === 'Other' ? customBrokerVal : rawBroker;
+      }
+
       const isCredit = ['Income', 'Opening Balance', 'Reimbursement Received'].includes(type);
       const debit = isCredit ? 0 : amount;
       const credit = isCredit ? amount : 0;
@@ -1561,6 +1661,7 @@
         credit,
         account,
         toAccount,
+        broker,
         category: finalCategory,
         mode: NON_OPERATING_TYPES.includes(type) ? 'Net Banking' : document.getElementById('mode').value,
         notes: document.getElementById('notes').value.trim(),
@@ -1592,6 +1693,7 @@
           setTodayLocal();
           toggleCustomCategory();
           toggleCustomAccount(false);
+          toggleCustomBroker(false);
           syncFormByType();
           setStatus('status', 'Encrypted & saved!', 'green');
         }
@@ -1636,6 +1738,7 @@
             credit: cVal,
             account: bank,
             toAccount: '',
+            broker: '',
             category: 'Other',
             mode: 'UPI / GPay',
             notes: notes || '',
@@ -1726,10 +1829,10 @@
         return setStatus('exportStatus', 'No entries found for that selection.', 'red');
       }
 
-      const headers = ['Date', 'Debit', 'Credit', 'Account', 'To Account', 'Category', 'Payment Mode', 'Notes', 'Type', 'Source', 'Ref'];
+      const headers = ['Date', 'Debit', 'Credit', 'Account', 'To Account', 'Broker', 'Category', 'Payment Mode', 'Notes', 'Type', 'Source', 'Ref'];
       const rows = list.map(e =>
         [
-          e.date, e.debit, e.credit, e.account || '', e.toAccount || '',
+          e.date, e.debit, e.credit, e.account || '', e.toAccount || '', e.broker || '',
           e.category, e.mode, `"${(e.notes || '').replace(/"/g, '""')}"`, e.type, e.source, e.ref
         ].join(',')
       );
