@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Private Expense Tracker</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     /* Light Mode (Option A) */
     :root {
@@ -15,7 +16,7 @@
       --red: #DC2626;         /* Clear Debit Red */
       --amber: #D97706;       /* Clear Warning Amber */
       --green: #059669;       /* Clear Credit Emerald */
-      --accent: #2563EB;      /* Transfer Blue */
+      --accent: #2563EB;      /* Active Tab & Transfer Blue */
       --muted: #64748B;       /* Slate Muted Labels */
       --navy: #0F172A;        /* Deep Slate Navy */
       --border: #E2E8F0;
@@ -33,7 +34,7 @@
         --red: #F87171;
         --amber: #FBBF24;
         --green: #34D399;
-        --accent: #60A5FA;
+        --accent: #3B82F6;
         --muted: #94A3B8;
         --navy: #F8FAFC;
         --border: #334155;
@@ -94,8 +95,9 @@
     .tab-btn {
       flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--surface); color: var(--muted); font-weight: 600; font-size: 0.85rem; cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
-    .tab-btn.active { background: var(--navy); color: var(--btn-text); border-color: var(--navy); }
+    .tab-btn.active { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
 
     .status { font-size: 0.8rem; color: var(--muted); text-align: center; min-height: 1.1em; margin-top: 6px; }
 
@@ -196,7 +198,7 @@
 
     <div class="tabs">
       <button class="tab-btn active" id="tabEntryBtn" onclick="switchTab('entry', this)">Quick Entry</button>
-      <button class="tab-btn" id="tabImportBtn" onclick="switchTab('import', this)">Import CSV</button>
+      <button class="tab-btn" id="tabImportBtn" onclick="switchTab('import', this)">Import</button>
       <button class="tab-btn" id="tabDashBtn" onclick="switchTab('dashboard', this)">Dashboard</button>
     </div>
 
@@ -214,6 +216,7 @@
             <option value="Income">Income</option>
             <option value="Self Transfer">Self Transfer</option>
             <option value="Investment">Investment (MF / Stocks / FD)</option>
+            <option value="Investment Redemption">Investment Redemption</option>
             <option value="Reimbursable Expense">Reimbursable Expense</option>
             <option value="Reimbursement Received">Reimbursement Received</option>
             <option value="Card Settlement">Card Settlement</option>
@@ -248,17 +251,32 @@
         </div>
       </div>
 
-      <!-- Shown only for Self Transfer or Investment -->
+      <!-- Shown ONLY for Investment Redemption -->
+      <div id="redemptionMetaWrap" class="row-2 hidden">
+        <div>
+          <label for="investedAmt">Invested Value / Cost (₹)</label>
+          <input type="number" id="investedAmt" step="0.01" min="0" placeholder="Original cost" />
+        </div>
+        <div>
+          <label for="holdingTerm">Holding Period</label>
+          <select id="holdingTerm">
+            <option value="Long-Term">Long-Term (&gt; 12 mo)</option>
+            <option value="Short-Term">Short-Term (≤ 12 mo)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Shown only for Self Transfer, Investment, or Investment Redemption -->
       <div id="toAccountWrap" class="hidden">
         <label for="toAccount" id="toAccountLabel">To Bank / Account</label>
         <select id="toAccount"></select>
       </div>
 
-      <!-- Shown only for Investment or Investment Opening Balance -->
+      <!-- Shown only for Investment, Investment Redemption, or Investment Opening Balance -->
       <div id="brokerWrap" class="hidden">
         <label for="broker">Broker / Platform</label>
         <select id="broker" onchange="toggleCustomBroker(true)"></select>
-        <input type="text" id="customBroker" placeholder="e.g., Zerodha, Groww, Kuvera..." class="hidden" style="margin-top:-4px;" />
+        <input type="text" id="customBroker" placeholder="e.g., Zerodha, Groww..." class="hidden" style="margin-top:-4px;" />
       </div>
 
       <div id="catModeRow" class="row-2">
@@ -306,7 +324,7 @@
       <div class="status" id="status"></div>
     </form>
 
-    <!-- Statement CSV Import -->
+    <!-- Statement Import (GPay PDF or Bank CSV) -->
     <section id="importView" class="card hidden">
       <div class="row-2">
         <div>
@@ -314,12 +332,12 @@
           <select id="csvAccount"></select>
         </div>
         <div>
-          <label for="csvFile">Upload CSV Statement</label>
-          <input type="file" id="csvFile" accept=".csv" onchange="handleCSVUpload(event)" />
+          <label for="importFile">Upload GPay PDF or CSV</label>
+          <input type="file" id="importFile" accept=".pdf,.csv" onchange="handleFileUpload(event)" />
         </div>
       </div>
       <p style="font-size: 0.76rem; color: var(--muted); margin-bottom: 10px;">
-        Columns: Date, Debit, Credit, Notes, Ref. Any bank or institution added in Quick Entry appears automatically in the dropdown above.
+        Supports <strong>GPay Statement PDFs</strong> (parsed locally in your browser) and <strong>CSV</strong> files (Date, Debit, Credit, Notes, Ref). Review &amp; uncheck any rows before importing.
       </p>
       <div id="stagingList"></div>
       <button id="importBtn" class="primary hidden" style="margin-top: 10px;" onclick="importSelectedRows()">
@@ -368,6 +386,25 @@
           <span id="totalInvBal" style="font-size:1.05rem; font-weight:700; color:var(--green);">₹0</span>
         </div>
         <div id="invTable" style="font-size:0.78rem;"></div>
+      </div>
+
+      <!-- Realized P&L & FY Tax Helper -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+          <h3 style="font-size:0.9rem; color:var(--muted);">Tax Helper <span id="taxFyBadge" class="badge" style="margin-left:4px;">FY</span></h3>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <label for="taxSlabSelect" style="margin:0; font-size:0.7rem;">Slab:</label>
+            <select id="taxSlabSelect" style="width:auto; margin:0; padding:4px 7px; font-size:0.75rem;" onchange="onSlabChange()">
+              <option value="0">0%</option>
+              <option value="5">5%</option>
+              <option value="10">10%</option>
+              <option value="15">15%</option>
+              <option value="20">20%</option>
+              <option value="30">30%</option>
+            </select>
+          </div>
+        </div>
+        <div id="taxHelperContent"></div>
       </div>
 
       <!-- Official Reimbursements -->
@@ -436,7 +473,7 @@
 
       <!-- Overall MoM -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:6px;">Overall Spend — Month-on-Month</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:6px;">Overall Spend — Comparison</h3>
         <div style="display:flex; justify-content:space-between; align-items:baseline;">
           <div>
             <span style="font-size:1.25rem; font-weight:700;" id="momCurr">₹0</span>
@@ -454,13 +491,13 @@
 
       <!-- Category-wise MoM Table -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:8px;">Category-wise MoM Comparison</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:8px;">Category-wise Comparison</h3>
         <div id="catMomTable" style="font-size:0.78rem;"></div>
       </div>
 
       <!-- Vendor-wise MoM Table -->
       <div class="card">
-        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:8px;">Vendor-wise MoM (Top 10)</h3>
+        <h3 style="font-size:0.9rem; color:var(--muted); margin-bottom:8px;">Vendor-wise Spend (Top 10)</h3>
         <div id="vendorMomTable" style="font-size:0.78rem;"></div>
       </div>
 
@@ -528,19 +565,30 @@
     const API_URL = 'https://script.google.com/macros/s/AKfycbyxt7ZyKupx02d8HCPj4Uj4qcorL1TokrLsH3iEYirrM3Awc3swXRzPeEva8xvjR_Q/exec';
     // ================================
 
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
     const TOKEN_STORAGE_KEY = 'expense_tracker_api_token';
+    const SLAB_STORAGE_KEY = 'expense_tracker_tax_slab';
     const VAULT_SALT_ID = '__VAULT_SALT__';
     const DEFAULT_BANKS = ['Cash / Wallet'];
     const INV_OPTIONS = ['Mutual Funds', 'Stocks', 'FD / Debt / PF'];
+    const EQUITY_ASSETS = ['Mutual Funds', 'Stocks'];
     const NEEDS_CATS = ['Groceries', 'Bills & Utilities', 'Commute & Fuel', 'Family & Kids'];
     const STANDARD_CATS = [
       'Food & Dining', 'Commute & Fuel', 'Groceries', 'Bills & Utilities',
       'Subscriptions', 'Family & Kids', 'Shopping', 'Salary / Bonus', 'Other'
     ];
     const NON_OPERATING_TYPES = [
-      'Card Settlement', 'Self Transfer', 'Investment', 'Opening Balance',
-      'Reimbursable Expense', 'Reimbursement Received'
+      'Card Settlement', 'Self Transfer', 'Investment', 'Investment Redemption',
+      'Opening Balance', 'Reimbursable Expense', 'Reimbursement Received'
     ];
+    const MONTH_MAP = {
+      jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+      jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
+    };
 
     let apiToken = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
     let currentUser = 'Nelson';
@@ -629,6 +677,13 @@
       syncFormByType();
     }
 
+    // Init saved tax slab
+    document.getElementById('taxSlabSelect').value = localStorage.getItem(SLAB_STORAGE_KEY) || '20';
+    function onSlabChange() {
+      localStorage.setItem(SLAB_STORAGE_KEY, document.getElementById('taxSlabSelect').value);
+      renderDashboard();
+    }
+
     setTodayLocal();
     syncTokenUI();
     populateBankDropdowns();
@@ -688,7 +743,10 @@
     function syncBrokerVisibility() {
       const type = document.getElementById('type').value;
       const openCat = document.getElementById('openingCategory').value;
-      const needsBroker = type === 'Investment' || (type === 'Opening Balance' && INV_OPTIONS.includes(openCat));
+      const needsBroker =
+        type === 'Investment' ||
+        type === 'Investment Redemption' ||
+        (type === 'Opening Balance' && INV_OPTIONS.includes(openCat));
       document.getElementById('brokerWrap').classList.toggle('hidden', !needsBroker);
       toggleCustomBroker(false);
     }
@@ -725,6 +783,8 @@
       const amtLabel = document.getElementById('amountLabel');
       const accLabel = document.getElementById('accountLabel');
       const openWrap = document.getElementById('openingCatWrap');
+      const redWrap = document.getElementById('redemptionMetaWrap');
+      const invAmtInput = document.getElementById('investedAmt');
       const toWrap = document.getElementById('toAccountWrap');
       const toLabel = document.getElementById('toAccountLabel');
       const toSel = document.getElementById('toAccount');
@@ -732,6 +792,8 @@
       const banks = getKnownBanks();
 
       openWrap.classList.toggle('hidden', type !== 'Opening Balance');
+      redWrap.classList.toggle('hidden', type !== 'Investment Redemption');
+      invAmtInput.required = (type === 'Investment Redemption');
 
       if (type === 'Income') {
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Credit to account</span>';
@@ -750,6 +812,13 @@
         amtLabel.innerHTML = 'Amount (₹) — <span class="green-val">Debit Bank → Invest</span>';
         accLabel.textContent = 'From Bank';
         toLabel.textContent = 'Investment Bucket';
+        toSel.innerHTML = INV_OPTIONS.map(i => `<option value="${i}">${i}</option>`).join('');
+        toWrap.classList.remove('hidden');
+        catRow.classList.add('hidden');
+      } else if (type === 'Investment Redemption') {
+        amtLabel.innerHTML = 'Redeemed Value (₹) — <span class="green-val">Credit to bank</span>';
+        accLabel.textContent = 'Credited To Bank';
+        toLabel.textContent = 'From Investment Bucket';
         toSel.innerHTML = INV_OPTIONS.map(i => `<option value="${i}">${i}</option>`).join('');
         toWrap.classList.remove('hidden');
         catRow.classList.add('hidden');
@@ -999,14 +1068,22 @@
       document.getElementById('txList').innerHTML = list.length
         ? list.map(e => {
             const brokerTag = e.broker ? ` (${e.broker})` : '';
-            const acctStr = e.toAccount
+            let acctStr = e.toAccount
               ? `${e.account || 'Bank'} → ${e.toAccount}${brokerTag}`
               : `${e.account || e.mode}${brokerTag}`;
+
             let amtHtml = '';
             if (e.type === 'Self Transfer') {
               amtHtml = `<div class="accent-val">${formatINR(e.debit || e.credit)}</div>`;
             } else if (e.type === 'Investment') {
               amtHtml = `<div class="green-val">${formatINR(e.debit || e.credit)}</div>`;
+            } else if (e.type === 'Investment Redemption') {
+              acctStr = `${e.toAccount || 'Investment'}${brokerTag} → ${e.account || 'Bank'}`;
+              const pnl = Number(e.credit || 0) - Number(e.investedAmt || 0);
+              const pnlCls = pnl >= 0 ? 'green-val' : 'red-val';
+              const pnlSign = pnl >= 0 ? '+' : '';
+              amtHtml = `<div class="green-val">+${formatINR(e.credit)}</div>
+                <div class="${pnlCls}" style="font-size:0.68rem; font-weight:600;">P&amp;L: ${pnlSign}${formatINR(pnl)}</div>`;
             } else if (e.type === 'Reimbursable Expense') {
               amtHtml = `<div class="amber-val">-${formatINR(e.debit)}</div>`;
             } else {
@@ -1018,7 +1095,7 @@
               <div class="tx-item" onclick="startEdit('${safeRef}')">
                 <div>
                   <div><span class="badge">${e.category || e.type}</span> ${e.notes || acctStr}</div>
-                  <div class="tx-meta">${e.date} • ${acctStr} • ${e.type}</div>
+                  <div class="tx-meta">${e.date} • ${acctStr} • ${e.type}${e.holdingTerm ? ` • ${e.holdingTerm}` : ''}</div>
                 </div>
                 <div style="text-align:right; font-weight:700;">
                   ${amtHtml}
@@ -1051,6 +1128,11 @@
           openCatSel.value = 'Bank Account';
         }
         syncOpeningCategory();
+      }
+
+      if (entry.type === 'Investment Redemption') {
+        document.getElementById('investedAmt').value = entry.investedAmt ?? '';
+        document.getElementById('holdingTerm').value = entry.holdingTerm || 'Long-Term';
       }
 
       if (!document.getElementById('accountFieldWrap').classList.contains('hidden')) {
@@ -1136,8 +1218,19 @@
       }
     }
 
-    // --- Analytics & RAG Dashboard ---
+    // --- Date, FY & Period Helpers ---
     function getMonthKey(dateStr) { return (dateStr || '').slice(0, 7); }
+
+    function getFyStartYear(dateStr) {
+      if (!dateStr || dateStr.length < 7) return null;
+      const y = parseInt(dateStr.slice(0, 4), 10);
+      const m = parseInt(dateStr.slice(5, 7), 10);
+      return m >= 4 ? y : y - 1;
+    }
+
+    function formatFyLabel(startY) {
+      return `FY ${startY}–${String((startY + 1) % 100).padStart(2, '0')}`;
+    }
 
     function getPrevMonthKey(ym, steps = 1) {
       const [y, m] = ym.split('-').map(Number);
@@ -1145,16 +1238,48 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     }
 
+    function isDateInPeriod(dateStr, period) {
+      if (period === 'ALL') return true;
+      if (period.startsWith('FY:')) {
+        return getFyStartYear(dateStr) === parseInt(period.slice(3), 10);
+      }
+      return getMonthKey(dateStr) === period;
+    }
+
+    function isDateBeforePeriod(dateStr, period) {
+      if (period === 'ALL') return false;
+      const ym = getMonthKey(dateStr);
+      if (period.startsWith('FY:')) {
+        const fy = parseInt(period.slice(3), 10);
+        return ym < `${fy}-04`;
+      }
+      return ym < period;
+    }
+
     function populateMonths() {
       const sel = document.getElementById('dashMonth');
       const currentVal = sel.value;
+      const today = getLocalToday();
       const months = [...new Set(decryptedEntries.map(e => getMonthKey(e.date)).filter(Boolean))].sort().reverse();
-      if (!months.length) months.push(getLocalToday().slice(0, 7));
+      if (!months.length) months.push(today.slice(0, 7));
 
-      sel.innerHTML = `<option value="ALL">All Time</option>` +
-        months.map(m => `<option value="${m}">${m}</option>`).join('');
+      const fySet = new Set([getFyStartYear(today)]);
+      decryptedEntries.forEach(e => {
+        const fy = getFyStartYear(e.date);
+        if (fy) fySet.add(fy);
+      });
+      const fys = Array.from(fySet).sort((a, b) => b - a);
 
-      if (currentVal === 'ALL' || months.includes(currentVal)) {
+      sel.innerHTML =
+        `<option value="ALL">All Time</option>` +
+        `<optgroup label="Financial Years">` +
+        fys.map(y => `<option value="FY:${y}">${formatFyLabel(y)}</option>`).join('') +
+        `</optgroup><optgroup label="Months">` +
+        months.map(m => `<option value="${m}">${m}</option>`).join('') +
+        `</optgroup>`;
+
+      const validVals = ['ALL', ...fys.map(y => `FY:${y}`), ...months];
+      if (validVals.includes(currentVal)) {
         sel.value = currentVal;
       } else {
         sel.value = months[0];
@@ -1200,11 +1325,10 @@
       };
 
       for (const e of decryptedEntries) {
-        const ym = getMonthKey(e.date);
         const amt = Number(e.debit || e.credit || 0);
         const acc = e.account || 'Unassigned';
-        const isBefore = !isAll && ym < period;
-        const isInPeriod = isAll || ym === period;
+        const isBefore = isDateBeforePeriod(e.date, period);
+        const isInPeriod = isDateInPeriod(e.date, period);
 
         if (e.type === 'Opening Balance' && INV_OPTIONS.includes(acc)) {
           addInv(acc, e.broker, amt, isAll);
@@ -1212,6 +1336,10 @@
         }
         if (e.type === 'Investment' && INV_OPTIONS.includes(e.toAccount)) {
           addInv(e.toAccount, e.broker, amt, isInPeriod);
+        }
+        if (e.type === 'Investment Redemption' && INV_OPTIONS.includes(e.toAccount)) {
+          const cost = Number(e.investedAmt || 0);
+          addInv(e.toAccount, e.broker, -cost, isInPeriod);
         }
         if (e.type === 'Reimbursable Expense') {
           reimb.allSpent += amt;
@@ -1240,7 +1368,7 @@
 
         if (e.type === 'Opening Balance') {
           applyBankDelta(acc, amt, true);
-        } else if (e.type === 'Income' || e.type === 'Reimbursement Received') {
+        } else if (e.type === 'Income' || e.type === 'Reimbursement Received' || e.type === 'Investment Redemption') {
           applyBankDelta(acc, Number(e.credit || amt), false);
         } else if (e.type === 'Self Transfer') {
           applyBankDelta(acc, -amt, false);
@@ -1256,8 +1384,111 @@
       return { banks, invs, reimb };
     }
 
+    function renderTaxHelper(period) {
+      const today = getLocalToday();
+      const targetFy = period.startsWith('FY:')
+        ? parseInt(period.slice(3), 10)
+        : (period === 'ALL' ? getFyStartYear(today) : getFyStartYear(period + '-01'));
+
+      document.getElementById('taxFyBadge').textContent = formatFyLabel(targetFy);
+      const slabPct = parseFloat(document.getElementById('taxSlabSelect').value) || 0;
+
+      const redemptions = decryptedEntries.filter(
+        e => e.type === 'Investment Redemption' && getFyStartYear(e.date) === targetFy
+      );
+
+      if (!redemptions.length) {
+        document.getElementById('taxHelperContent').innerHTML =
+          `<p style="font-size:0.79rem; color:var(--muted);">No investment redemptions logged in ${formatFyLabel(targetFy)}. Log a sale under <strong>Investment Redemption</strong> to track realized gains, losses, and estimated tax set-aside.</p>`;
+        return;
+      }
+
+      let eqST = 0, eqLT = 0, debtNet = 0;
+      for (const e of redemptions) {
+        const pnl = Number(e.credit || 0) - Number(e.investedAmt || 0);
+        if (EQUITY_ASSETS.includes(e.toAccount)) {
+          if (e.holdingTerm === 'Short-Term') eqST += pnl;
+          else eqLT += pnl;
+        } else {
+          debtNet += pnl;
+        }
+      }
+
+      const netTotalPnl = eqST + eqLT + debtNet;
+
+      let adjEqST = eqST;
+      let adjEqLT = eqLT;
+      if (adjEqST < 0 && adjEqLT > 0) {
+        const offset = Math.min(-adjEqST, adjEqLT);
+        adjEqST += offset;
+        adjEqLT -= offset;
+      }
+
+      const taxableEqST = Math.max(0, adjEqST);
+      const ltcgExemptUsed = Math.min(Math.max(0, adjEqLT), 125000);
+      const taxableEqLT = Math.max(0, adjEqLT - 125000);
+      const taxableDebt = Math.max(0, debtNet);
+
+      const taxST = taxableEqST * 0.20;
+      const taxLT = taxableEqLT * 0.125;
+      const taxDebt = taxableDebt * (slabPct / 100);
+      const baseTax = taxST + taxLT + taxDebt;
+      const totalTax = baseTax * 1.04;
+
+      const carryFwdST = adjEqST < 0 ? -adjEqST : 0;
+      const carryFwdLT = adjEqLT < 0 ? -adjEqLT : 0;
+      const pnlCls = netTotalPnl >= 0 ? 'green-val' : 'red-val';
+      const taxCls = totalTax > 0 ? 'amber-val' : 'green-val';
+
+      document.getElementById('taxHelperContent').innerHTML = `
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; text-align:center; margin-bottom:10px;">
+          <div style="background:var(--bg); padding:8px 6px; border-radius:8px;">
+            <div class="card-label">Net P&amp;L</div>
+            <div class="${pnlCls}" style="font-weight:700; font-size:0.9rem;">${netTotalPnl >= 0 ? '+' : ''}${formatINR(netTotalPnl)}</div>
+          </div>
+          <div style="background:var(--bg); padding:8px 6px; border-radius:8px;">
+            <div class="card-label">LTCG Exempt</div>
+            <div class="green-val" style="font-weight:700; font-size:0.9rem;">${formatINR(ltcgExemptUsed)}</div>
+            <div style="font-size:0.64rem; color:var(--muted);">of ₹1.25L</div>
+          </div>
+          <div style="background:var(--bg); padding:8px 6px; border-radius:8px;">
+            <div class="card-label">Est. Tax</div>
+            <div class="${taxCls}" style="font-weight:700; font-size:0.9rem;">${formatINR(totalTax)}</div>
+            <div style="font-size:0.64rem; color:var(--muted);">incl. 4% cess</div>
+          </div>
+        </div>
+        <div style="font-size:0.75rem; line-height:1.55;">
+          <div style="display:flex; justify-content:space-between;">
+            <span style="color:var(--muted);">Equity Short-Term (20%)</span>
+            <strong class="${eqST >= 0 ? 'green-val' : 'red-val'}">${eqST >= 0 ? '+' : ''}${formatINR(eqST)}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between;">
+            <span style="color:var(--muted);">Equity Long-Term (12.5% &gt; ₹1.25L)</span>
+            <strong class="${eqLT >= 0 ? 'green-val' : 'red-val'}">${eqLT >= 0 ? '+' : ''}${formatINR(eqLT)}</strong>
+          </div>
+          ${debtNet !== 0 ? `<div style="display:flex; justify-content:space-between;">
+            <span style="color:var(--muted);">FD / Debt (${slabPct}% slab)</span>
+            <strong class="${debtNet >= 0 ? 'green-val' : 'red-val'}">${debtNet >= 0 ? '+' : ''}${formatINR(debtNet)}</strong>
+          </div>` : ''}
+          ${(carryFwdST > 0 || carryFwdLT > 0) ? `<div style="margin-top:6px; padding:6px 8px; border-radius:6px; background:var(--bg); color:var(--muted); font-size:0.72rem;">
+            Loss to carry forward (if ITR filed on time): ${carryFwdST > 0 ? `STCL ${formatINR(carryFwdST)}` : ''}${carryFwdST > 0 && carryFwdLT > 0 ? ' • ' : ''}${carryFwdLT > 0 ? `LTCL ${formatINR(carryFwdLT)}` : ''}
+          </div>` : ''}
+        </div>
+        <div style="font-size:0.67rem; color:var(--muted); margin-top:7px;">
+          *Estimate only (assumes STT-paid equity; excludes surcharge &amp; brokerage). Verify with your broker's Tax P&amp;L before filing ITR.
+        </div>`;
+    }
+
     function renderTrendChart(validEntries, anchorPeriod) {
-      const endYm = anchorPeriod === 'ALL' ? getLocalToday().slice(0, 7) : anchorPeriod;
+      const todayYm = getLocalToday().slice(0, 7);
+      let endYm = todayYm;
+      if (anchorPeriod.startsWith('FY:')) {
+        const fyEndYm = `${parseInt(anchorPeriod.slice(3), 10) + 1}-03`;
+        endYm = fyEndYm < todayYm ? fyEndYm : todayYm;
+      } else if (anchorPeriod !== 'ALL') {
+        endYm = anchorPeriod;
+      }
+
       const months = [];
       for (let i = 5; i >= 0; i--) months.push(getPrevMonthKey(endYm, i));
 
@@ -1297,10 +1528,14 @@
     function renderDashboard() {
       const period = document.getElementById('dashMonth').value;
       const isAll = period === 'ALL';
-      const prevYm = isAll ? '' : getPrevMonthKey(period);
+      const isFy = period.startsWith('FY:');
+      const isMultiMonth = isAll || isFy;
+      const prevYm = isMultiMonth ? '' : getPrevMonthKey(period);
+      const periodLabel = isAll ? 'All Time' : (isFy ? formatFyLabel(parseInt(period.slice(3), 10)) : period);
       const valid = decryptedEntries.filter(isOperatingEntry);
 
       renderTrendChart(valid, period);
+      renderTaxHelper(period);
 
       const { banks, invs, reimb } = computeBalances(period);
       const bankEntries = Object.entries(banks).sort((a, b) => b[1].close - a[1].close);
@@ -1331,8 +1566,8 @@
         <table style="width:100%; border-collapse:collapse;">
           <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
             <th style="padding:4px 0;">Asset / Broker</th>
-            <th style="text-align:right;">${isAll ? 'Total Added' : period}</th>
-            <th style="text-align:right;">All Time Invested</th>
+            <th style="text-align:right;">${isAll ? 'Net Added' : periodLabel}</th>
+            <th style="text-align:right;">All Time Held</th>
           </tr>
           ${INV_OPTIONS.map(k => {
             const brokerRows = Object.entries(invs[k].byBroker)
@@ -1363,10 +1598,11 @@
       reimbBadge.textContent = allPending > 0 ? `${formatINR(allPending)} pending` : 'All settled';
       reimbBadge.className = `badge ${allPending > 0 ? 'badge-amber' : 'badge-green'}`;
 
-      const currRows = isAll ? valid : valid.filter(e => getMonthKey(e.date) === period);
-      const prevRows = isAll ? [] : valid.filter(e => getMonthKey(e.date) === prevYm);
+      const currRows = valid.filter(e => isDateInPeriod(e.date, period));
+      const prevRows = isMultiMonth ? [] : valid.filter(e => getMonthKey(e.date) === prevYm);
       const opDebits = currRows.filter(e => e.debit > 0);
-      const activeMonthsCount = Math.max(1, new Set(valid.map(e => getMonthKey(e.date)).filter(Boolean)).size);
+      const activeMonthsInPeriod = Math.max(1, new Set(currRows.map(e => getMonthKey(e.date)).filter(Boolean)).size);
+      const activeMonthsAll = Math.max(1, new Set(valid.map(e => getMonthKey(e.date)).filter(Boolean)).size);
 
       // Needs vs Wants + Emergency Runway
       const needsSum = opDebits.filter(e => NEEDS_CATS.includes(e.category)).reduce((s, e) => s + e.debit, 0);
@@ -1378,7 +1614,7 @@
       const wantsCls = wantsPct > 45 ? 'red-val' : (wantsPct >= 30 ? 'amber-val' : 'green-val');
 
       const allTimeNeeds = valid.filter(e => e.debit > 0 && NEEDS_CATS.includes(e.category)).reduce((s, e) => s + e.debit, 0);
-      const avgMonthlyNeeds = allTimeNeeds / activeMonthsCount;
+      const avgMonthlyNeeds = allTimeNeeds / activeMonthsAll;
       const runwayMonths = avgMonthlyNeeds > 0 ? (totalBankClose / avgMonthlyNeeds) : 0;
 
       const runwayBadge = document.getElementById('runwayBadge');
@@ -1410,11 +1646,11 @@
       ).sort((a, b) => b[1] - a[1]);
 
       const subTotalPeriod = opDebits.filter(e => e.category === 'Subscriptions').reduce((s, e) => s + e.debit, 0);
-      const monthlySubEst = isAll ? (subTotalPeriod / activeMonthsCount) : subTotalPeriod;
+      const monthlySubEst = isMultiMonth ? (subTotalPeriod / activeMonthsInPeriod) : subTotalPeriod;
 
       if (wantsByCat.length) {
         const topTrim = wantsByCat.slice(0, 2).map(([cat, amt]) => {
-          const monthlyBase = isAll ? (amt / activeMonthsCount) : amt;
+          const monthlyBase = isMultiMonth ? (amt / activeMonthsInPeriod) : amt;
           const trim20 = Math.round(monthlyBase * 0.2);
           const fv10Yr = calcSip10Yr(trim20, 0.115);
           return `<div class="insight-box">
@@ -1465,7 +1701,7 @@
           </div>`
         : '<p style="font-size:0.8rem; color:var(--muted);">No expenses in this period to analyse.</p>';
 
-      // GAR & MoM
+      // GAR & Period Comparison
       const gross = currRows.reduce((s, e) => s + Number(e.credit || 0), 0);
       const alloc = totalOpDebit;
       const ret = gross - alloc;
@@ -1478,11 +1714,11 @@
       retEl.className = ret < 0 ? 'red-val' : (rate < 20 ? 'amber-val' : 'green-val');
       document.getElementById('garRate').textContent = gross > 0 ? `${rate.toFixed(1)}% retained` : 'No earnings logged';
 
-      if (isAll) {
-        document.getElementById('dashRunRate').textContent = `All-Time Cumulative (${currRows.length} operating entries)`;
+      if (isMultiMonth) {
+        document.getElementById('dashRunRate').textContent = `${periodLabel} Cumulative (${currRows.length} operating entries)`;
         document.getElementById('momCurr').textContent = formatINR(alloc);
-        document.getElementById('momPrev').textContent = 'All Time Total';
-        document.getElementById('momDelta').textContent = 'ALL';
+        document.getElementById('momPrev').textContent = `${periodLabel} Total`;
+        document.getElementById('momDelta').textContent = isFy ? periodLabel : 'ALL';
       } else {
         const today = new Date();
         const currLocalYm = getLocalToday().slice(0, 7);
@@ -1512,7 +1748,7 @@
             const momJump = prevAmt > 0 ? ((amt - prevAmt) / prevAmt) * 100 : 0;
             const isDiscretionary = !NEEDS_CATS.includes(cat);
 
-            const barColor = (pctNum >= 30 || (!isAll && momJump > 15))
+            const barColor = (pctNum >= 30 || (!isMultiMonth && momJump > 15))
               ? 'var(--red)'
               : ((isDiscretionary || pctNum >= 15) ? 'var(--amber)' : 'var(--green)');
 
@@ -1529,27 +1765,27 @@
           }).join('')
         : '<p style="font-size:0.8rem; color:var(--muted);">No expenses in this period.</p>';
 
-      // Category MoM
+      // Category Comparison
       const allCats = [...new Set([...Object.keys(catCurr), ...Object.keys(catPrev)])];
       document.getElementById('catMomTable').innerHTML = allCats.length
         ? `<table style="width:100%; border-collapse:collapse;">
             <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
               <th style="padding:4px 0;">Category</th>
-              <th style="text-align:right;">${isAll ? 'All Time' : period.slice(5)}</th>
-              ${isAll ? '' : `<th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>`}
+              <th style="text-align:right;">${isMultiMonth ? periodLabel : period.slice(5)}</th>
+              ${isMultiMonth ? '' : `<th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>`}
             </tr>
             ${allCats.map(c => {
               const cv = catCurr[c] || 0, pv = catPrev[c] || 0;
               return `<tr style="border-bottom:1px solid var(--bg);">
                 <td style="padding:5px 0;">${c}</td>
                 <td style="text-align:right;">${formatINR(cv)}</td>
-                ${isAll ? '' : `<td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td><td style="text-align:right;">${renderDelta(cv, pv)}</td>`}
+                ${isMultiMonth ? '' : `<td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td><td style="text-align:right;">${renderDelta(cv, pv)}</td>`}
               </tr>`;
             }).join('')}
           </table>`
         : '<p style="color:var(--muted);">No data to compare.</p>';
 
-      // Vendor MoM
+      // Vendor Comparison
       const vKey = e => (e.notes || e.mode || 'Other').trim();
       const vCurr = groupSum(opDebits, vKey, 'debit');
       const vPrev = groupSum(prevRows.filter(e => e.debit > 0), vKey, 'debit');
@@ -1558,15 +1794,15 @@
         ? `<table style="width:100%; border-collapse:collapse;">
             <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
               <th style="padding:4px 0;">Vendor</th>
-              <th style="text-align:right;">${isAll ? 'All Time' : period.slice(5)}</th>
-              ${isAll ? '' : `<th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>`}
+              <th style="text-align:right;">${isMultiMonth ? periodLabel : period.slice(5)}</th>
+              ${isMultiMonth ? '' : `<th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>`}
             </tr>
             ${topVendors.map(([v, cv]) => {
               const pv = vPrev[v] || 0;
               return `<tr style="border-bottom:1px solid var(--bg);">
                 <td style="padding:5px 0;">${v}</td>
                 <td style="text-align:right;">${formatINR(cv)}</td>
-                ${isAll ? '' : `<td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td><td style="text-align:right;">${renderDelta(cv, pv)}</td>`}
+                ${isMultiMonth ? '' : `<td style="text-align:right; color:var(--muted);">${formatINR(pv)}</td><td style="text-align:right;">${renderDelta(cv, pv)}</td>`}
               </tr>`;
             }).join('')}
           </table>`
@@ -1629,10 +1865,21 @@
         account = rawAccount === 'Other' ? customAccVal : rawAccount;
       }
 
-      const needsTo = type === 'Self Transfer' || type === 'Investment';
+      const needsTo = type === 'Self Transfer' || type === 'Investment' || type === 'Investment Redemption';
       const toAccount = needsTo ? document.getElementById('toAccount').value : '';
       if (type === 'Self Transfer' && account === toAccount) {
         return setStatus('status', 'From Bank and To Bank cannot be the same.', 'red');
+      }
+
+      let investedAmt = 0;
+      let holdingTerm = '';
+      if (type === 'Investment Redemption') {
+        const rawInv = document.getElementById('investedAmt').value;
+        investedAmt = parseFloat(rawInv);
+        if (rawInv === '' || isNaN(investedAmt) || investedAmt < 0) {
+          return setStatus('status', 'Enter a valid Invested Value (original cost).', 'red');
+        }
+        holdingTerm = document.getElementById('holdingTerm').value;
       }
 
       let broker = '';
@@ -1645,7 +1892,7 @@
         broker = rawBroker === 'Other' ? customBrokerVal : rawBroker;
       }
 
-      const isCredit = ['Income', 'Opening Balance', 'Reimbursement Received'].includes(type);
+      const isCredit = ['Income', 'Opening Balance', 'Reimbursement Received', 'Investment Redemption'].includes(type);
       const debit = isCredit ? 0 : amount;
       const credit = isCredit ? amount : 0;
 
@@ -1662,6 +1909,8 @@
         account,
         toAccount,
         broker,
+        investedAmt: type === 'Investment Redemption' ? investedAmt : 0,
+        holdingTerm,
         category: finalCategory,
         mode: NON_OPERATING_TYPES.includes(type) ? 'Net Banking' : document.getElementById('mode').value,
         notes: document.getElementById('notes').value.trim(),
@@ -1705,7 +1954,7 @@
       }
     });
 
-    // --- CSV Statement Import + ±2 Day Duplicate Check ---
+    // --- Statement Import (GPay PDF & Bank CSV) + ±2 Day Duplicate Check ---
     function daysDiff(d1, d2) {
       return Math.abs(new Date(d1) - new Date(d2)) / (1000 * 60 * 60 * 24);
     }
@@ -1720,10 +1969,130 @@
       return probable ? 'Possible Dup (±2d)' : '';
     }
 
-    function handleCSVUpload(ev) {
-      const file = ev.target.files[0];
-      if (!file) return;
-      const bank = document.getElementById('csvAccount').value;
+    function renderStagingList() {
+      document.getElementById('stagingList').innerHTML = stagedRows.length
+        ? stagedRows.map((r, idx) => `
+            <div class="staging-row">
+              <input type="checkbox" id="stg-${idx}" ${r._dup ? '' : 'checked'} />
+              <div style="flex:1;">
+                <div><strong>${r.date}</strong> (${r.account}) — ${r.notes || 'Statement entry'}
+                  ${r._dup ? `<span class="badge badge-red">${r._dup}</span>` : ''}
+                </div>
+                <div class="tx-meta">Debit: ${formatINR(r.debit)} | Credit: ${formatINR(r.credit)}</div>
+              </div>
+            </div>
+          `).join('')
+        : '<p style="font-size:0.8rem; color:var(--muted);">No transactions detected in this file.</p>';
+      document.getElementById('importBtn').classList.toggle('hidden', stagedRows.length === 0);
+    }
+
+    function parseFlexibleDate(str) {
+      const m1 = str.match(/\b(\d{1,2})\s+([A-Za-z]{3}),?\s+(\d{4})\b/);
+      if (m1) {
+        const mon = MONTH_MAP[m1[2].toLowerCase()];
+        if (mon) return `${m1[3]}-${mon}-${m1[1].padStart(2, '0')}`;
+      }
+      const m2 = str.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
+      if (m2) return `${m2[3]}-${m2[2]}-${m2[1]}`;
+      const m3 = str.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+      if (m3) return m3[1];
+      return '';
+    }
+
+    async function parseGPayPDF(file, bank) {
+      if (!window.pdfjsLib) throw new Error('PDF reader library failed to load.');
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+
+      const allLines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const lineMap = new Map();
+
+        for (const item of content.items) {
+          const text = (item.str || '').trim();
+          if (!text) continue;
+          const y = Math.round(item.transform[5] / 3) * 3;
+          if (!lineMap.has(y)) lineMap.set(y, []);
+          lineMap.get(y).push({ x: item.transform[4], text });
+        }
+
+        const sortedYs = Array.from(lineMap.keys()).sort((a, b) => b - a);
+        for (const y of sortedYs) {
+          const line = lineMap.get(y)
+            .sort((a, b) => a.x - b.x)
+            .map(i => i.text)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (line) allLines.push(line);
+        }
+      }
+
+      const parsed = [];
+      let current = null;
+      const pushCurrent = () => {
+        if (!current) return;
+        const amt = current.debit || current.credit;
+        if (current.date && amt > 0) {
+          if (!current.ref) current.ref = `GPAY-${Date.now()}-${parsed.length}`;
+          current._dup = detectDuplicate(current);
+          parsed.push(current);
+        }
+      };
+
+      for (const line of allLines) {
+        const dt = parseFlexibleDate(line);
+        const isTxnStart = dt && !/statement\s+period/i.test(line);
+
+        if (isTxnStart) {
+          pushCurrent();
+          current = {
+            date: dt,
+            debit: 0,
+            credit: 0,
+            account: bank,
+            toAccount: '',
+            broker: '',
+            investedAmt: 0,
+            holdingTerm: '',
+            category: 'Other',
+            mode: 'UPI / GPay',
+            notes: '',
+            type: 'Expense',
+            source: 'GPay PDF',
+            ref: ''
+          };
+        }
+
+        if (!current) continue;
+
+        const paidMatch = line.match(/(?:Paid to|Sent to)\s+(.+?)(?=\s*(?:₹|Rs\.?|UPI|$))/i);
+        const recMatch = line.match(/(?:Received from|Refund from)\s+(.+?)(?=\s*(?:₹|Rs\.?|UPI|$))/i);
+        if (paidMatch && !current.notes) {
+          current.notes = paidMatch[1].trim();
+          current.type = 'Expense';
+        } else if (recMatch && !current.notes) {
+          current.notes = recMatch[1].trim();
+          current.type = 'Income';
+        }
+
+        const upiMatch = line.match(/UPI\s+Transaction\s+ID[:\s]+([A-Za-z0-9]+)/i);
+        if (upiMatch) current.ref = upiMatch[1].trim();
+
+        const amtMatch = line.match(/(?:₹|Rs\.?\s*)([\d,]+(?:\.\d{1,2})?)/);
+        if (amtMatch && current.debit === 0 && current.credit === 0) {
+          const val = parseFloat(amtMatch[1].replace(/,/g, '')) || 0;
+          if (current.type === 'Income') current.credit = val;
+          else current.debit = val;
+        }
+      }
+      pushCurrent();
+      return parsed;
+    }
+
+    function handleCSVFile(file, bank) {
       const reader = new FileReader();
       reader.onload = (e) => {
         const lines = e.target.result.split(/\r?\n/).filter(l => l.trim());
@@ -1739,6 +2108,8 @@
             account: bank,
             toAccount: '',
             broker: '',
+            investedAmt: 0,
+            holdingTerm: '',
             category: 'Other',
             mode: 'UPI / GPay',
             notes: notes || '',
@@ -1749,21 +2120,38 @@
           item._dup = detectDuplicate(item);
           return item;
         });
-
-        document.getElementById('stagingList').innerHTML = stagedRows.map((r, idx) => `
-          <div class="staging-row">
-            <input type="checkbox" id="stg-${idx}" ${r._dup ? '' : 'checked'} />
-            <div style="flex:1;">
-              <div><strong>${r.date}</strong> (${r.account}) — ${r.notes || 'Statement entry'}
-                ${r._dup ? `<span class="badge badge-red">${r._dup}</span>` : ''}
-              </div>
-              <div class="tx-meta">Debit: ${formatINR(r.debit)} | Credit: ${formatINR(r.credit)}</div>
-            </div>
-          </div>
-        `).join('');
-        document.getElementById('importBtn').classList.toggle('hidden', stagedRows.length === 0);
+        renderStagingList();
+        setStatus('importStatus', `Parsed ${stagedRows.length} rows from CSV.`, 'muted');
       };
       reader.readAsText(file);
+    }
+
+    async function handleFileUpload(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const bank = document.getElementById('csvAccount').value;
+      stagedRows = [];
+      document.getElementById('stagingList').innerHTML = '';
+      document.getElementById('importBtn').classList.add('hidden');
+
+      if (file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf') {
+        setStatus('importStatus', 'Reading GPay PDF locally...', 'muted');
+        try {
+          stagedRows = await parseGPayPDF(file, bank);
+          renderStagingList();
+          setStatus(
+            'importStatus',
+            stagedRows.length
+              ? `Found ${stagedRows.length} transactions in PDF. Review & import below.`
+              : 'No transactions matched GPay PDF format.',
+            stagedRows.length ? 'green' : 'red'
+          );
+        } catch (err) {
+          setStatus('importStatus', 'PDF Error: ' + err.message, 'red');
+        }
+      } else {
+        handleCSVFile(file, bank);
+      }
     }
 
     async function importSelectedRows() {
@@ -1787,7 +2175,7 @@
         render();
         document.getElementById('stagingList').innerHTML = '';
         document.getElementById('importBtn').classList.add('hidden');
-        document.getElementById('csvFile').value = '';
+        document.getElementById('importFile').value = '';
         setStatus('importStatus', `Imported ${plainToSave.length} encrypted rows!`, 'green');
       } catch (err) {
         setStatus('importStatus', 'Error: ' + err.message, 'red');
@@ -1829,10 +2217,11 @@
         return setStatus('exportStatus', 'No entries found for that selection.', 'red');
       }
 
-      const headers = ['Date', 'Debit', 'Credit', 'Account', 'To Account', 'Broker', 'Category', 'Payment Mode', 'Notes', 'Type', 'Source', 'Ref'];
+      const headers = ['Date', 'Debit', 'Credit', 'Account', 'To Account', 'Broker', 'Invested Value', 'Holding Term', 'Category', 'Payment Mode', 'Notes', 'Type', 'Source', 'Ref'];
       const rows = list.map(e =>
         [
           e.date, e.debit, e.credit, e.account || '', e.toAccount || '', e.broker || '',
+          e.investedAmt || '', e.holdingTerm || '',
           e.category, e.mode, `"${(e.notes || '').replace(/"/g, '""')}"`, e.type, e.source, e.ref
         ].join(',')
       );
