@@ -99,6 +99,12 @@
     }
     .tab-btn.active { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
 
+    .basis-pill {
+      padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--muted); font-size: 0.72rem; font-weight: 600; cursor: pointer;
+    }
+    .basis-pill.active { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+
     .status { font-size: 0.8rem; color: var(--muted); text-align: center; min-height: 1.1em; margin-top: 6px; }
 
     .tx-item {
@@ -348,9 +354,19 @@
 
     <!-- Analytics & Balances Dashboard -->
     <section id="dashboardView" class="hidden">
-      <div class="card" style="padding:10px 14px; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <label for="dashMonth" style="margin:0;">Reporting Period</label>
-        <select id="dashMonth" style="width:auto; margin:0; padding:6px 10px;" onchange="renderDashboard()"></select>
+      <!-- Cascading Basis -> Year -> Period Slicer -->
+      <div class="card" style="padding:10px 14px; margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <label style="margin:0;">Reporting Period</label>
+          <div style="display:flex; gap:5px;">
+            <button type="button" id="basisFY" class="basis-pill active" onclick="setPeriodBasis('FY')">FY (Apr–Mar)</button>
+            <button type="button" id="basisCY" class="basis-pill" onclick="setPeriodBasis('CY')">CY (Jan–Dec)</button>
+          </div>
+        </div>
+        <div class="row-2">
+          <select id="dashYear" style="margin:0; padding:6px 10px; font-size:0.86rem;" onchange="onYearChange()"></select>
+          <select id="dashPeriod" style="margin:0; padding:6px 10px; font-size:0.86rem;" onchange="renderDashboard()"></select>
+        </div>
       </div>
 
       <div class="rag-legend">
@@ -572,6 +588,7 @@
 
     const TOKEN_STORAGE_KEY = 'expense_tracker_api_token';
     const SLAB_STORAGE_KEY = 'expense_tracker_tax_slab';
+    const BASIS_STORAGE_KEY = 'expense_tracker_period_basis';
     const VAULT_SALT_ID = '__VAULT_SALT__';
     const DEFAULT_BANKS = ['Cash / Wallet'];
     const INV_OPTIONS = ['Mutual Funds', 'Stocks', 'FD / Debt / PF'];
@@ -591,6 +608,7 @@
     };
 
     let apiToken = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+    let periodBasis = localStorage.getItem(BASIS_STORAGE_KEY) || 'FY';
     let currentUser = 'Nelson';
     let vaultCryptoKey = null;
     let decryptedEntries = [];
@@ -677,15 +695,30 @@
       syncFormByType();
     }
 
-    // Init saved tax slab
+    // Init saved tax slab & basis pills
     document.getElementById('taxSlabSelect').value = localStorage.getItem(SLAB_STORAGE_KEY) || '20';
     function onSlabChange() {
       localStorage.setItem(SLAB_STORAGE_KEY, document.getElementById('taxSlabSelect').value);
       renderDashboard();
     }
 
+    function syncBasisPills() {
+      document.getElementById('basisFY').classList.toggle('active', periodBasis === 'FY');
+      document.getElementById('basisCY').classList.toggle('active', periodBasis === 'CY');
+    }
+
+    function setPeriodBasis(basis) {
+      if (periodBasis === basis) return;
+      periodBasis = basis;
+      localStorage.setItem(BASIS_STORAGE_KEY, periodBasis);
+      syncBasisPills();
+      populateYearAndPeriod(true);
+      renderDashboard();
+    }
+
     setTodayLocal();
     syncTokenUI();
+    syncBasisPills();
     populateBankDropdowns();
 
     function syncTokenUI() {
@@ -1017,7 +1050,7 @@
       document.getElementById('dashboardView').classList.toggle('hidden', tab !== 'dashboard');
       if (tab === 'import') populateBankDropdowns();
       if (tab === 'dashboard') {
-        populateMonths();
+        populateYearAndPeriod(false);
         renderDashboard();
       }
     }
@@ -1208,7 +1241,7 @@
         populateBankDropdowns();
         render();
         if (!document.getElementById('dashboardView').classList.contains('hidden')) {
-          populateMonths();
+          populateYearAndPeriod(false);
           renderDashboard();
         }
         setStatus('status', 'Entry deleted.', 'green');
@@ -1218,7 +1251,7 @@
       }
     }
 
-    // --- Date, FY & Period Helpers ---
+    // --- Cascading FY/CY -> Year -> Period Helpers ---
     function getMonthKey(dateStr) { return (dateStr || '').slice(0, 7); }
 
     function getFyStartYear(dateStr) {
@@ -1232,58 +1265,184 @@
       return `FY ${startY}–${String((startY + 1) % 100).padStart(2, '0')}`;
     }
 
+    function formatFyShort(startY) {
+      return `FY${String((startY + 1) % 100).padStart(2, '0')}`;
+    }
+
     function getPrevMonthKey(ym, steps = 1) {
       const [y, m] = ym.split('-').map(Number);
       const d = new Date(y, m - 1 - steps, 1);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     }
 
-    function isDateInPeriod(dateStr, period) {
-      if (period === 'ALL') return true;
-      if (period.startsWith('FY:')) {
-        return getFyStartYear(dateStr) === parseInt(period.slice(3), 10);
+    function getYearMonthsRange(basis, yearNum) {
+      if (basis === 'FY') {
+        return { startYm: `${yearNum}-04`, endYm: `${yearNum + 1}-03` };
       }
-      return getMonthKey(dateStr) === period;
+      return { startYm: `${yearNum}-01`, endYm: `${yearNum}-12` };
     }
 
-    function isDateBeforePeriod(dateStr, period) {
-      if (period === 'ALL') return false;
-      const ym = getMonthKey(dateStr);
-      if (period.startsWith('FY:')) {
-        const fy = parseInt(period.slice(3), 10);
-        return ym < `${fy}-04`;
-      }
-      return ym < period;
-    }
-
-    function populateMonths() {
-      const sel = document.getElementById('dashMonth');
-      const currentVal = sel.value;
+    function populateYearAndPeriod(basisSwitched = false) {
+      const yearSel = document.getElementById('dashYear');
+      const prevYear = yearSel.value;
       const today = getLocalToday();
-      const months = [...new Set(decryptedEntries.map(e => getMonthKey(e.date)).filter(Boolean))].sort().reverse();
-      if (!months.length) months.push(today.slice(0, 7));
+      const yearSet = new Set();
 
-      const fySet = new Set([getFyStartYear(today)]);
-      decryptedEntries.forEach(e => {
-        const fy = getFyStartYear(e.date);
-        if (fy) fySet.add(fy);
-      });
-      const fys = Array.from(fySet).sort((a, b) => b - a);
-
-      sel.innerHTML =
-        `<option value="ALL">All Time</option>` +
-        `<optgroup label="Financial Years">` +
-        fys.map(y => `<option value="FY:${y}">${formatFyLabel(y)}</option>`).join('') +
-        `</optgroup><optgroup label="Months">` +
-        months.map(m => `<option value="${m}">${m}</option>`).join('') +
-        `</optgroup>`;
-
-      const validVals = ['ALL', ...fys.map(y => `FY:${y}`), ...months];
-      if (validVals.includes(currentVal)) {
-        sel.value = currentVal;
+      if (periodBasis === 'FY') {
+        yearSet.add(getFyStartYear(today));
+        decryptedEntries.forEach(e => {
+          const fy = getFyStartYear(e.date);
+          if (fy) yearSet.add(fy);
+        });
       } else {
-        sel.value = months[0];
+        yearSet.add(parseInt(today.slice(0, 4), 10));
+        decryptedEntries.forEach(e => {
+          if (e.date && e.date.length >= 4) yearSet.add(parseInt(e.date.slice(0, 4), 10));
+        });
       }
+
+      const years = Array.from(yearSet).sort((a, b) => b - a);
+      yearSel.innerHTML =
+        `<option value="ALL">All Time</option>` +
+        years.map(y => `<option value="${y}">${periodBasis === 'FY' ? formatFyLabel(y) : y}</option>`).join('');
+
+      if (prevYear === 'ALL') {
+        yearSel.value = 'ALL';
+      } else if (!basisSwitched && prevYear && years.includes(parseInt(prevYear, 10))) {
+        yearSel.value = prevYear;
+      } else {
+        yearSel.value = String(years[0]);
+      }
+
+      populatePeriodDropdown(!basisSwitched);
+    }
+
+    function onYearChange() {
+      populatePeriodDropdown(false);
+      renderDashboard();
+    }
+
+    function populatePeriodDropdown(preserveSelection = false) {
+      const yearVal = document.getElementById('dashYear').value;
+      const perSel = document.getElementById('dashPeriod');
+      const prevPer = perSel.value;
+
+      if (yearVal === 'ALL') {
+        perSel.innerHTML = `<option value="ALL">All Periods</option>`;
+        perSel.disabled = true;
+        perSel.style.opacity = '0.6';
+        return;
+      }
+
+      perSel.disabled = false;
+      perSel.style.opacity = '1';
+
+      const y = parseInt(yearVal, 10);
+      const { startYm, endYm } = getYearMonthsRange(periodBasis, y);
+      const todayYm = getLocalToday().slice(0, 7);
+
+      const monthSet = new Set();
+      if (todayYm >= startYm && todayYm <= endYm) monthSet.add(todayYm);
+      decryptedEntries.forEach(e => {
+        const ym = getMonthKey(e.date);
+        if (ym && ym >= startYm && ym <= endYm) monthSet.add(ym);
+      });
+      const months = Array.from(monthSet).sort().reverse();
+
+      const halfOpts = periodBasis === 'FY'
+        ? `<option value="H1">H1 (Apr–Sep)</option><option value="H2">H2 (Oct–Mar)</option>`
+        : `<option value="H1">H1 (Jan–Jun)</option><option value="H2">H2 (Jul–Dec)</option>`;
+
+      const qOpts = periodBasis === 'FY'
+        ? `<option value="Q1">Q1 (Apr–Jun)</option><option value="Q2">Q2 (Jul–Sep)</option><option value="Q3">Q3 (Oct–Dec)</option><option value="Q4">Q4 (Jan–Mar)</option>`
+        : `<option value="Q1">Q1 (Jan–Mar)</option><option value="Q2">Q2 (Apr–Jun)</option><option value="Q3">Q3 (Jul–Sep)</option><option value="Q4">Q4 (Oct–Dec)</option>`;
+
+      perSel.innerHTML =
+        `<option value="FULL">Full Year</option>` +
+        `<optgroup label="Halves">${halfOpts}</optgroup>` +
+        `<optgroup label="Quarters">${qOpts}</optgroup>` +
+        (months.length
+          ? `<optgroup label="Months">${months.map(m => `<option value="M:${m}">${m}</option>`).join('')}</optgroup>`
+          : '');
+
+      const validValues = ['FULL', 'H1', 'H2', 'Q1', 'Q2', 'Q3', 'Q4', ...months.map(m => `M:${m}`)];
+      if (preserveSelection && validValues.includes(prevPer)) {
+        perSel.value = prevPer;
+      } else {
+        perSel.value = months.length ? `M:${months[0]}` : 'FULL';
+      }
+    }
+
+    function getActivePeriodSpec() {
+      const today = getLocalToday();
+      const yearVal = document.getElementById('dashYear').value;
+      const perVal = document.getElementById('dashPeriod').value;
+
+      if (yearVal === 'ALL' || !yearVal) {
+        return {
+          isAll: true,
+          isSingleMonth: false,
+          startYm: '',
+          endYm: '',
+          label: 'All Time',
+          taxFy: getFyStartYear(today)
+        };
+      }
+
+      const y = parseInt(yearVal, 10);
+      const isFY = periodBasis === 'FY';
+      const yrShort = isFY ? formatFyShort(y) : String(y);
+      let startYm = '', endYm = '', label = '';
+
+      if (perVal.startsWith('M:')) {
+        const ym = perVal.slice(2);
+        return {
+          isAll: false,
+          isSingleMonth: true,
+          startYm: ym,
+          endYm: ym,
+          label: ym,
+          taxFy: getFyStartYear(ym + '-01')
+        };
+      }
+
+      if (isFY) {
+        if (perVal === 'H1') { startYm = `${y}-04`; endYm = `${y}-09`; label = `H1 ${yrShort}`; }
+        else if (perVal === 'H2') { startYm = `${y}-10`; endYm = `${y + 1}-03`; label = `H2 ${yrShort}`; }
+        else if (perVal === 'Q1') { startYm = `${y}-04`; endYm = `${y}-06`; label = `Q1 ${yrShort}`; }
+        else if (perVal === 'Q2') { startYm = `${y}-07`; endYm = `${y}-09`; label = `Q2 ${yrShort}`; }
+        else if (perVal === 'Q3') { startYm = `${y}-10`; endYm = `${y}-12`; label = `Q3 ${yrShort}`; }
+        else if (perVal === 'Q4') { startYm = `${y + 1}-01`; endYm = `${y + 1}-03`; label = `Q4 ${yrShort}`; }
+        else { startYm = `${y}-04`; endYm = `${y + 1}-03`; label = formatFyLabel(y); }
+      } else {
+        if (perVal === 'H1') { startYm = `${y}-01`; endYm = `${y}-06`; label = `H1 ${y}`; }
+        else if (perVal === 'H2') { startYm = `${y}-07`; endYm = `${y}-12`; label = `H2 ${y}`; }
+        else if (perVal === 'Q1') { startYm = `${y}-01`; endYm = `${y}-03`; label = `Q1 ${y}`; }
+        else if (perVal === 'Q2') { startYm = `${y}-04`; endYm = `${y}-06`; label = `Q2 ${y}`; }
+        else if (perVal === 'Q3') { startYm = `${y}-07`; endYm = `${y}-09`; label = `Q3 ${y}`; }
+        else if (perVal === 'Q4') { startYm = `${y}-10`; endYm = `${y}-12`; label = `Q4 ${y}`; }
+        else { startYm = `${y}-01`; endYm = `${y}-12`; label = String(y); }
+      }
+
+      return {
+        isAll: false,
+        isSingleMonth: false,
+        startYm,
+        endYm,
+        label,
+        taxFy: isFY ? y : getFyStartYear(endYm + '-01')
+      };
+    }
+
+    function isDateInSpec(dateStr, spec) {
+      if (spec.isAll) return true;
+      const ym = getMonthKey(dateStr);
+      return ym >= spec.startYm && ym <= spec.endYm;
+    }
+
+    function isDateBeforeSpec(dateStr, spec) {
+      if (spec.isAll) return false;
+      return getMonthKey(dateStr) < spec.startYm;
     }
 
     function groupSum(list, keyFn, field) {
@@ -1301,8 +1460,7 @@
       return `<span class="${cls}" style="font-weight:600;">${pct > 0 ? '+' : ''}${pct.toFixed(0)}%</span>`;
     }
 
-    function computeBalances(period) {
-      const isAll = period === 'ALL';
+    function computeBalances(spec) {
       const banks = {};
       const invs = {};
       INV_OPTIONS.forEach(k => invs[k] = { period: 0, total: 0, byBroker: {} });
@@ -1327,11 +1485,11 @@
       for (const e of decryptedEntries) {
         const amt = Number(e.debit || e.credit || 0);
         const acc = e.account || 'Unassigned';
-        const isBefore = isDateBeforePeriod(e.date, period);
-        const isInPeriod = isDateInPeriod(e.date, period);
+        const isBefore = isDateBeforeSpec(e.date, spec);
+        const isInPeriod = isDateInSpec(e.date, spec);
 
         if (e.type === 'Opening Balance' && INV_OPTIONS.includes(acc)) {
-          addInv(acc, e.broker, amt, isAll);
+          addInv(acc, e.broker, amt, spec.isAll);
           continue;
         }
         if (e.type === 'Investment' && INV_OPTIONS.includes(e.toAccount)) {
@@ -1353,7 +1511,7 @@
         const applyBankDelta = (bankName, delta, isOpeningRow) => {
           const b = ensureBank(bankName);
           if (!b) return;
-          if (isAll) {
+          if (spec.isAll) {
             if (isOpeningRow) b.open += delta;
             b.close += delta;
           } else {
@@ -1384,12 +1542,7 @@
       return { banks, invs, reimb };
     }
 
-    function renderTaxHelper(period) {
-      const today = getLocalToday();
-      const targetFy = period.startsWith('FY:')
-        ? parseInt(period.slice(3), 10)
-        : (period === 'ALL' ? getFyStartYear(today) : getFyStartYear(period + '-01'));
-
+    function renderTaxHelper(targetFy) {
       document.getElementById('taxFyBadge').textContent = formatFyLabel(targetFy);
       const slabPct = parseFloat(document.getElementById('taxSlabSelect').value) || 0;
 
@@ -1479,14 +1632,11 @@
         </div>`;
     }
 
-    function renderTrendChart(validEntries, anchorPeriod) {
+    function renderTrendChart(validEntries, spec) {
       const todayYm = getLocalToday().slice(0, 7);
       let endYm = todayYm;
-      if (anchorPeriod.startsWith('FY:')) {
-        const fyEndYm = `${parseInt(anchorPeriod.slice(3), 10) + 1}-03`;
-        endYm = fyEndYm < todayYm ? fyEndYm : todayYm;
-      } else if (anchorPeriod !== 'ALL') {
-        endYm = anchorPeriod;
+      if (!spec.isAll) {
+        endYm = spec.endYm < todayYm ? spec.endYm : todayYm;
       }
 
       const months = [];
@@ -1526,18 +1676,15 @@
     }
 
     function renderDashboard() {
-      const period = document.getElementById('dashMonth').value;
-      const isAll = period === 'ALL';
-      const isFy = period.startsWith('FY:');
-      const isMultiMonth = isAll || isFy;
-      const prevYm = isMultiMonth ? '' : getPrevMonthKey(period);
-      const periodLabel = isAll ? 'All Time' : (isFy ? formatFyLabel(parseInt(period.slice(3), 10)) : period);
+      const spec = getActivePeriodSpec();
+      const isMultiMonth = !spec.isSingleMonth;
+      const prevYm = spec.isSingleMonth ? getPrevMonthKey(spec.startYm) : '';
       const valid = decryptedEntries.filter(isOperatingEntry);
 
-      renderTrendChart(valid, period);
-      renderTaxHelper(period);
+      renderTrendChart(valid, spec);
+      renderTaxHelper(spec.taxFy);
 
-      const { banks, invs, reimb } = computeBalances(period);
+      const { banks, invs, reimb } = computeBalances(spec);
       const bankEntries = Object.entries(banks).sort((a, b) => b[1].close - a[1].close);
       const totalBankClose = bankEntries.reduce((s, [, b]) => s + b.close, 0);
       const totalBankEl = document.getElementById('totalBankBal');
@@ -1566,7 +1713,7 @@
         <table style="width:100%; border-collapse:collapse;">
           <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
             <th style="padding:4px 0;">Asset / Broker</th>
-            <th style="text-align:right;">${isAll ? 'Net Added' : periodLabel}</th>
+            <th style="text-align:right;">${spec.isAll ? 'Net Added' : spec.label}</th>
             <th style="text-align:right;">All Time Held</th>
           </tr>
           ${INV_OPTIONS.map(k => {
@@ -1598,7 +1745,7 @@
       reimbBadge.textContent = allPending > 0 ? `${formatINR(allPending)} pending` : 'All settled';
       reimbBadge.className = `badge ${allPending > 0 ? 'badge-amber' : 'badge-green'}`;
 
-      const currRows = valid.filter(e => isDateInPeriod(e.date, period));
+      const currRows = valid.filter(e => isDateInSpec(e.date, spec));
       const prevRows = isMultiMonth ? [] : valid.filter(e => getMonthKey(e.date) === prevYm);
       const opDebits = currRows.filter(e => e.debit > 0);
       const activeMonthsInPeriod = Math.max(1, new Set(currRows.map(e => getMonthKey(e.date)).filter(Boolean)).size);
@@ -1715,14 +1862,14 @@
       document.getElementById('garRate').textContent = gross > 0 ? `${rate.toFixed(1)}% retained` : 'No earnings logged';
 
       if (isMultiMonth) {
-        document.getElementById('dashRunRate').textContent = `${periodLabel} Cumulative (${currRows.length} operating entries)`;
+        document.getElementById('dashRunRate').textContent = `${spec.label} Cumulative (${currRows.length} operating entries)`;
         document.getElementById('momCurr').textContent = formatINR(alloc);
-        document.getElementById('momPrev').textContent = `${periodLabel} Total`;
-        document.getElementById('momDelta').textContent = isFy ? periodLabel : 'ALL';
+        document.getElementById('momPrev').textContent = `${spec.label} Total`;
+        document.getElementById('momDelta').textContent = spec.isAll ? 'ALL' : spec.label;
       } else {
         const today = new Date();
         const currLocalYm = getLocalToday().slice(0, 7);
-        const isCurrMonth = period === currLocalYm;
+        const isCurrMonth = spec.startYm === currLocalYm;
         const daysPassed = isCurrMonth ? today.getDate() : 30;
         const avgDaily = alloc / Math.max(daysPassed, 1);
         document.getElementById('dashRunRate').textContent =
@@ -1771,7 +1918,7 @@
         ? `<table style="width:100%; border-collapse:collapse;">
             <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
               <th style="padding:4px 0;">Category</th>
-              <th style="text-align:right;">${isMultiMonth ? periodLabel : period.slice(5)}</th>
+              <th style="text-align:right;">${isMultiMonth ? spec.label : spec.startYm.slice(5)}</th>
               ${isMultiMonth ? '' : `<th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>`}
             </tr>
             ${allCats.map(c => {
@@ -1794,7 +1941,7 @@
         ? `<table style="width:100%; border-collapse:collapse;">
             <tr style="border-bottom:1px solid var(--border); color:var(--muted); text-align:left;">
               <th style="padding:4px 0;">Vendor</th>
-              <th style="text-align:right;">${isMultiMonth ? periodLabel : period.slice(5)}</th>
+              <th style="text-align:right;">${isMultiMonth ? spec.label : spec.startYm.slice(5)}</th>
               ${isMultiMonth ? '' : `<th style="text-align:right;">${prevYm.slice(5)}</th><th style="text-align:right;">MoM</th>`}
             </tr>
             ${topVendors.map(([v, cv]) => {
