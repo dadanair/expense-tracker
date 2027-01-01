@@ -1,6 +1,27 @@
 # Changelog
 
 All notable changes to the Expense Tracker (`index.html` / `Code.gs`) are documented here, newest first.
+
+## [2027-01-02] — Dynamic Masthead, Billers, Insurance Lifecycle, Spend Tags, People/Merchants, SVG Bubbles & % Allocations
+
+**Files updated:** `index.html` (no changes to `Code.gs`)
+
+### Added
+- Dynamic masthead (`Expense`, `Income`, and full-width **Period Net** `Balance` with `% retained`), initialized on unlock to the current period with `MMM-YY` / `Since MMM-YY` corner stamps.
+- Self-learning **`Biller`** dropdown for `Bills & Utilities` plus **`Bills by Biller`** Dashboard card (`Amount`, `% of bills`, `Last Paid`, single-month `MoM`, and `% of income` on total).
+- **`Insurance`** category (added to `EXPENSE_CATS` and `NEEDS_CATS`), self-learning **`Insurer / Policy`** dropdown, first-entry optional setup (`Payments / Year`, `Balance Premiums`, `Cycle Start Date`), encrypted `POL-...` metadata rows, cycle-start accrual & next-year carry-forward, inline **`Continue` / `Stop / Ended`** continuation prompt with **`Ended policies → Reactivate`** undo, and responsive **`Insurance Summary`** card (follows `FY`/`CY` toggle below `600px`; shows both together at `≥ 600px`).
+- Manual 3-way **`Need` | `Want` | `Impulse`** spend tag (auto-defaulted, quiet on giving & non-operating types, legacy fallback to `NEEDS_CATS`), 3-segment bar with `% of spend` and `% of income`, and `Curb & Invest` focused on `Impulse` and `Want`.
+- **`Merchant` | `Person`** toggle on `Expense` entries and **`People vs. Merchants`** Dashboard card with txn counts, `%` shares, and tap-to-expand edit rows (giving excluded from counts).
+- **`Bubbles | List`** toggle inside full-width **`Vendor-wise Spend (Top 10)`**: inline SVG Top-5 area-scaled bubble cluster in a muted palette, tap-to-inspect entries, and uniform masked circles in Private Mode.
+- **`Phone Banking`** option under `Payment Mode` and **`Duplicate as New`** button inside the Edit screen.
+- Dashboard `%` allocations across `Masthead`, `GAR Report` (`Spent + Invested + Unallocated = 100%` strip), `Spend by Category` (including plain `% inc` on giving rows to reconcile with `GAR`), `Bank Balances`, `Credit Cards` (2+ cards), `Investments`, `Reimbursements`, `Subscriptions`, `Payment Mode`, `Top 5 Spends`, `Overall Spend`, and `Tax Helper` effective rate.
+
+### Changed
+- Removed hardcoded username defaults and `<datalist>` quick-pick suggestions from `index.html`; users enter their username manually on unlock.
+- Hid `customCategory` until `Other` is selected (matching bank, broker, card, biller, and insurer inputs).
+- Extended Search and CSV Export to include `biller`, `insurer`, `spendClass`, `payeeType`, `cycleStart`, `paymentsPerYear`, and `totalPlanned`; filtered `POL-...` rows out of balances, Recent Entries, Search, and CSV Export.
+- Added `csvCell()` quoting across CSV exports.
+
 ## [2027-01-01] — Expandable Bank Balance Drill-Down & Input Fixes
 
 **Files updated:** `index.html` (no changes to `Code.gs`)
