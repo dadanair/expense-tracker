@@ -607,7 +607,7 @@
 
   <script>
     // === CONFIGURE THIS LINE ONLY ===
-    const API_URL = 'PASTE_YOUR_APPS_SCRIPT_EXEC_URL_HERE';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyxt7ZyKupx02d8HCPj4Uj4qcorL1TokrLsH3iEYirrM3Awc3swXRzPeEva8xvjR_Q/exec';
     // ================================
     if (window.pdfjsLib) {
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -915,7 +915,7 @@
       if (meta) {
         document.getElementById('paymentsPerYear').value = String(meta.paymentsPerYear || 1);
         document.getElementById('totalPlanned').value = meta.totalPlanned || '';
-        document.getElementById('cycleStart').value = meta.cycleStart || document.getElementById('date').value;
+        document.getElementById('cycleStart').value = editingRef ? (meta.cycleStart || document.getElementById('date').value) : document.getElementById('date').value;
       } else {
         document.getElementById('paymentsPerYear').value = '1';
         document.getElementById('totalPlanned').value = '';
@@ -2282,7 +2282,8 @@
         paymentsPerYear = Number(document.getElementById('paymentsPerYear').value) || 1;
         const tp = document.getElementById('totalPlanned').value.trim();
         totalPlanned = tp ? Math.max(1, parseInt(tp, 10)) : '';
-        cycleStart = document.getElementById('cycleStart').value || txDate;
+        const insMetaShown = !document.getElementById('insuranceMetaWrap').classList.contains('hidden');
+        cycleStart = (insMetaShown || editingRef) ? (document.getElementById('cycleStart').value || txDate) : txDate;
       }
 
       const isCredit = ['Income','Opening Balance','Reimbursement Received','Investment Redemption'].includes(type);
